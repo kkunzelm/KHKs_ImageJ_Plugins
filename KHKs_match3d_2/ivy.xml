@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ivy-module version="2.0">
+    <info organisation="de.kunzelmann" module="KHKs_match3d_2"/>
+
+    <!--
+        Dependencies for KHKs_match3d_2 ImageJ plugin
+
+        To adapt for another plugin:
+        1. Change module name in <info> above
+        2. Add/remove dependencies as needed
+
+        Run: ant resolve    (downloads JARs to ../external/)
+    -->
+
+    <dependencies>
+        <!-- Java Matrix library (JAMA) -->
+        <dependency org="gov.nist.math" name="jama" rev="1.0.3"/>
+
+        <!-- Java3D vecmath (javax.vecmath.*) -->
+        <dependency org="javax.vecmath" name="vecmath" rev="1.5.2"/>
+
+        <!-- ImageScience library (from SciJava repository) -->
+        <dependency org="sc.fiji" name="imagescience" rev="3.0.0"/>
+
+        <!-- TransformJ plugin (from SciJava repository) -->
+        <dependency org="sc.fiji" name="TransformJ_" rev="4.0.0"/>
+    </dependencies>
+
+</ivy-module>
