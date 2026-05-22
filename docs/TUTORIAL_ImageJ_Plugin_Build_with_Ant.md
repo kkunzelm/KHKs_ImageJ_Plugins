@@ -68,9 +68,9 @@ You need:
 ```
 imagej-plugins/                     # Your workspace root
 │
-├── ij.jar                          # ImageJ core library
 │
 ├── external/                       # Shared dependencies (downloaded by Ivy)
+│   ├── ij.jar                          # ImageJ core library
 │   ├── jama-1.0.3.jar             #   - Java Matrix library
 │   ├── vecmath-1.5.2.jar          #   - 3D vector math
 │   ├── imagescience-3.0.0.jar     #   - ImageScience library
@@ -326,10 +326,10 @@ You can install plugins in various menus:
 
 ```bash
 # Copy the JAR
-cp dist/KHKs_match3d_2_.jar /home/kkunzelm/Downloads/Fiji.app/plugins/
+cp dist/KHKs_match3d_2_.jar ImageJ/plugins/
 
-# Start Fiji
-/home/kkunzelm/Downloads/Fiji.app/ImageJ-linux64
+# Start ImageJ
+java -jar ImageJ/ij.jar
 ```
 
 Your plugin appears under **Plugins > KHKs Match3D 2.0**.
@@ -339,8 +339,8 @@ Your plugin appears under **Plugins > KHKs Match3D 2.0**.
 Edit `build.xml` and set these properties:
 
 ```xml
-<property name="imagej.plugins.dir" value="/home/kkunzelm/Downloads/Fiji.app/plugins"/>
-<property name="imagej.dir" value="/home/kkunzelm/Downloads/Fiji.app"/>
+<property name="imagej.plugins.dir" value="ImageJ/plugins/"/>
+<property name="imagej.dir" value="ImageJ"/>
 ```
 
 Then use:
@@ -348,12 +348,6 @@ Then use:
 ```bash
 ant install   # Build and copy to Fiji
 ant run       # Build, install, and launch Fiji
-```
-
-### Option C: Run standalone ImageJ
-
-```bash
-java -jar ../ij.jar -ijpath dist/
 ```
 
 ---
@@ -521,7 +515,7 @@ ant build                # Compile and create JAR
 ant clean build          # Full rebuild
 
 # Install to Fiji
-cp dist/KHKs_match3d_2_.jar /path/to/Fiji.app/plugins/
+cp dist/KHKs_match3d_2_.jar ImageJ/plugins/
 
 # Check what's in the JAR
 unzip -l dist/KHKs_match3d_2_.jar
