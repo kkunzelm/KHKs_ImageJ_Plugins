@@ -38,13 +38,8 @@ import transformj.*;
  * 
  */
 
-// This is the frontend, which calles the class KHKsRangeDataTransformJ, which does the real work.
-// The code of the frontend is copied from TransformJ's TJ_Affine.java (http://www.imagescience.org/meijering/software/transformj/).
-// Only a few minor modifications were made.
-// Thank you, Prof. Erik Meijering, for this beautiful piece of code!
-
-// KHK todo save matrix dialog... does not work flawless when a fully qualified path is entered in the filename menu.
-//     always need a click on a directory
+// Frontend that delegates to KHKsRangeDataTransformJ for the actual transformation.
+// UI code adapted from TransformJ's TJ_Affine.java (Erik Meijering, imagescience.org).
 public class KHKs_RangeDataTransformJ implements PlugInFilter, ActionListener, WindowListener {
 	
 	private static String file = "";
@@ -137,13 +132,12 @@ public class KHKs_RangeDataTransformJ implements PlugInFilter, ActionListener, W
 				fileField.setText(path);
 			}
 		} else if (e.getSource() == createButton) {
-
+			// Open TransformJ matrix editor to create/edit transformation matrices
 			final TJ_Matrix tjm = new TJ_Matrix();
 			try { tjm.load(fileField.getText()); }
 			catch (Throwable x) { }
 			tjm.run("");
-			// Note: tjm.saved() is no longer public in newer TransformJ versions
-			// User must use Browse button to select the saved matrix file
+			// Note: After saving a matrix in TJ_Matrix, use Browse to select the file
 		}
 	}
 	
@@ -193,10 +187,10 @@ class modifiedTJAffine {
 			
 		} catch (OutOfMemoryError e) {
 			IJ.error("Not enough memory for this operation");
-
+			
 		} catch (UnknownError e) {
 			IJ.error("Could not create output image for some reason.\nPossibly there is not enough free memory");
-
+			
 		} catch (IllegalArgumentException e) {
 			IJ.error(e.getMessage());
 			

@@ -8,7 +8,7 @@ public class Ray {
 	public Vec3 origin;
 	public Vec3 direction;
 
-	//KHK nicht nötig:  public Vec3 reciDir;
+	// nicht nötig:  public Vec3 reciDir;
 
 	/**
 	 * Erzeugt einen neuen Ray an dieser Position mit dieser Richtung
@@ -28,7 +28,7 @@ public class Ray {
 		// Kehrwerte für schnelleren AABB-Ray-Test
 		// Keine Angst vor Division durch 0: Dann kommt +/- infinity raus,
 		// was auch dort im Test für den Größenvergleich benötigt wird.
-		//KHK nicht nötig: reciDir = new Vec3(1.0 / direction.x, 1.0 / direction.y, 1.0 / direction.z);
+		// nicht nötig: reciDir = new Vec3(1.0 / direction.x, 1.0 / direction.y, 1.0 / direction.z);
 	}
 
 	/**

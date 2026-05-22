@@ -156,8 +156,8 @@ public class KDNode {
 		if (x1 > y1) {
 		    // x axis
 		    //System.out.println("  -> x axis split");
-                    // KHK
-		    //KHK war der Originalaufruf: sort(first, last, 0);
+                    
+		    // war der Originalaufruf: sort(first, last, 0);
                     sortKH(first, last, 0);
 		    break_node = (first+last) / 2;
 		    dimension = 0;
@@ -169,8 +169,8 @@ public class KDNode {
 		} else if (y1 > z1) {
 		    // y axis
 		    //System.out.println("  -> y axis split");
-                    // KHK
-                    // KHK war der Originalaufruf: sort(first, last, 1);
+                    
+                    // Original call was: sort(first, last, 1);
                     sortKH(first, last, 1);
 		    break_node = (first+last) / 2;
 		    dimension = 1;
@@ -182,8 +182,8 @@ public class KDNode {
 		} else {
 		    // z axis
 		    //System.out.println("  -> z axis split");
-                    // KHK
-                    // KHK war der Originalaufruf: sort(first, last, 2);
+                    
+                    // Original call was: sort(first, last, 2);
 		    sortKH(first, last, 2);
 		    break_node = (first+last) / 2;
 		    dimension = 2;
@@ -421,7 +421,7 @@ public class KDNode {
     }
 
    
-    /* KHK: 
+    /* : 
      * I had to replace the classic Quicksort implementation with
      * this variation because of stack overflow errors.
      * 

@@ -1,22 +1,10 @@
-// Dieses File ist eine "Studie". Ich wollte unbedingt die target-to-source Abbildung bei 2.5 D Daten verstehen.
-// Es hat mich eine Woche gekostet. Ich habe Umwege gemacht, über Raytracing, baryzentrische Interpolation, ...
-// Ich habe viel gelernt, z. B. die Verwendung von List, Arraylist etc. 
-// Ich habe auch die sinnvolle Anwendung für Objekte (hier Triangle3D) mit ihren eigenen Methoden schätzen gelernt!!
-// Die wichtigste Erkenntnis war aber, dass ich das Problem nicht über den anschaulichen Ansatz: Skizzen und probieren 
-// lösen konnte. Erst als ich mit Papier und Kugelschreiber über die Transformationen ausgehend von der Ebenengleichung
-// das Problem mit Matrizen gelöst hatte, konnte ich es in 30 min implementieren und es hat auf Anhieb funktioniert.
-// In dieser Version lösche ich die Entwicklungsschritte über Raytracing, Quadtrees etc.
-
-// Analyse von TransformJ:
-// - verwendet zum Einlesen der Matrix: double[r][c]
-// - es gibt eine Klasse imagescience/transform/Transform.java in der die Matrix weiterverwendet wird
-// - in der Klasse TJ_Matrix.java wird die Matrix gelesen/geschrieben, die gleiche Leseroutine wird in TJ_Affine.java verwendet
-// - TJ_Affine frage die Parameter ab, liest die Matrix ein, ruft das Objekt "Affine" auf. Übergaben von imp, Matrix etc., mit
-//   TJ_Affine wird dann auch das Ergebnis wieder dargestellt.
-// - TransformJ verwendet einen Wrapper für ImagePlus (imagescience/image/Image.java)
-// - nebenbei: zur Verwendung von final beim Aufruf einer Methode/Klasse (von: http://stackoverflow.com/questions/500508/why-should-i-use-the-keyword-final-on-a-method-parameter-in-java)
-//  If you create an anonymous inner class in your method and use a local variable (such as a method parameter) inside that class, then the compiler forces you to make the parameter final:
-//  public Iterator<Integer> createIntegerIterator(final int from, final int to)
+// Target-to-source transformation for 2.5D range data.
+//
+// Key insight: The transformation is derived from plane equation mathematics
+// using matrix operations. For each target pixel (u,v), the inverse transformation
+// finds the corresponding source position (x,y) and interpolates the z-value.
+//
+// Uses TransformJ's matrix format (4x4 affine transformation matrix).
 
 
 
@@ -45,8 +33,10 @@ public class KHKsRangeDataTransformJ {
         
     }
     
-    // KHK todo: klären - Übergabe der Transformationsmatix in Zukunft als JAMA matrix oder als double[][] Array
-    // KHK todo: überlegen, ob analog zu TransformJ eine Option zur Erweiterung der Bildgröße eingeplant werden sollte??
+    /**
+     * Applies target-to-source transformation to range data.
+     * Note: Current implementation does not extend image boundaries.
+     */
     public static void applyT2sTransformationRangeData(ImagePlus imp, double[][] transformationMatrix, int interpolationMethod){
 
         boolean debug = true;
@@ -55,7 +45,7 @@ public class KHKsRangeDataTransformJ {
         ImagePlus impTransformedImage;
         FileInfo fi = imp.getFileInfo();
         ImageProcessor ip = imp.getProcessor(); 
-        ip = Match3d_withFiducialMarkersAndICPv2.setZeroToNan(ip);       // masking: zero = NaN
+        ip = Match3d_withFiducialMarkersAndICPv2_1.setZeroToNan(ip);       // masking: zero = NaN
         int w = ip.getWidth();
         int h = ip.getHeight();
         
@@ -81,8 +71,7 @@ public class KHKsRangeDataTransformJ {
         // inverse transform of all triangles
         // List triangleList = makeInvTransformedTriangleList(imp,transformationMatrix); 
         
-        // für forward Transformation verwendete Zeile
-        // List triangleList = makeTransformedTriangleList(imp,transformationMatrix);      
+        // Alternative: makeTransformedTriangleList(imp,transformationMatrix) for forward transformation      
 
         Vec3 origin = new Vec3();
         Vec3 direction = new Vec3();
@@ -108,7 +97,7 @@ public class KHKsRangeDataTransformJ {
         Matrix invRotation = rotation.inverse();
         
         boolean printInfos = true;
-        Matrix invTM = Match3d_withFiducialMarkersAndICPv2.getInverseTransformationMatrix(transformationMatrix, printInfos);
+        Matrix invTM = Match3d_withFiducialMarkersAndICPv2_1.getInverseTransformationMatrix(transformationMatrix, printInfos);
         
         // the target point at position u,v is mapped with the inverse transformation to position x,y of source data set
         //directionAsMatrix = invRotation.times(directionAsMatrix);
@@ -144,13 +133,8 @@ public class KHKsRangeDataTransformJ {
         // System.out.print(".");
             for (int u=0; u<w; u++){        // columns of the image = x coord.
                 
-                // Ebene in Normalenform: (vec_x - vec_a) * vec_n 
-                // vec_x = beliebiger Vector auf Ebene
-                // vec_a = Aufpunkt zur Ebene
-                // vec_n = Flächennormale der Ebene
-                
-                // KHK todo zero und NaN für Differenzen und Interpolation nachvollziehen
-                // KHK todo Dokumentation aus blauem Heft in Source code ergänzen
+                // Plane in normal form: (x - a) · n = 0
+                // where x = point on plane, a = support point, n = surface normal
                 
                 // vector to target plane
                 Matrix vecTarget = new Matrix(4,1); 
@@ -198,7 +182,7 @@ public class KHKsRangeDataTransformJ {
              
                 
             }
-        } // Ende 
+        } 
         
         ipTransformedImage.resetMinAndMax();
         double min = ipTransformedImage.getMin();
@@ -218,12 +202,12 @@ public class KHKsRangeDataTransformJ {
         double scaleY = fi.pixelHeight;
         
         ImageProcessor ip = imp.getProcessor(); 
-        ip = Match3d_withFiducialMarkersAndICPv2.setZeroToNan(ip);       // masking: zero = NaN
+        ip = Match3d_withFiducialMarkersAndICPv2_1.setZeroToNan(ip);       // masking: zero = NaN
         int width = ip.getWidth();
         int height = ip.getHeight();
  
         boolean printInfos = true;
-        Matrix invTM = Match3d_withFiducialMarkersAndICPv2.getInverseTransformationMatrix(transformationMatrix, printInfos);
+        Matrix invTM = Match3d_withFiducialMarkersAndICPv2_1.getInverseTransformationMatrix(transformationMatrix, printInfos);
   
         // List with triangles
         List triangleList = new ArrayList();      
@@ -327,7 +311,7 @@ public class KHKsRangeDataTransformJ {
         double scaleY = fi.pixelHeight;
         
         ImageProcessor ip = imp.getProcessor(); 
-        ip = Match3d_withFiducialMarkersAndICPv2.setZeroToNan(ip);       // masking: zero = NaN
+        ip = Match3d_withFiducialMarkersAndICPv2_1.setZeroToNan(ip);       // masking: zero = NaN
         int width = ip.getWidth();
         int height = ip.getHeight();
  

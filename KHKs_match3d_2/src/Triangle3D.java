@@ -1,9 +1,6 @@
-// KHK: I downloaded this file with the accompaning files
-// KHK: I used it at an intermediate devolopment state for my target to source transformation
-//      it worked fine, but was very slow
-//      I learned a lot from these files. Especially the math behind raytracing!! Many thanks to the author.
-//      I also like the data structures he implemented: vec3, Triangle3d...
-//      This implementation of Triangle3d was modified by me to add several methods to return values (like boundingBox ...)
+// Downloaded with accompanying files for target-to-source transformation development.
+// The raytracing implementation was educational but slow for production use.
+// This Triangle3D implementation was extended with additional methods (e.g., boundingBox).
 
 
 /*
@@ -196,22 +193,23 @@ public class Triangle3D {
     
     /** Fuehrt einen Schnitttest mit einem Strahl durch . */
     public Vec3 intersectionTest( Ray r){
-        // Schnitttest Ray -> Ebene 
-        // KHK: "Strahl parallel zur Ebene" oder "Strahl in Ebene" Test
-        double rn = r.direction.dot (n);
-        if ( abs(rn) < 1e-15){              // KHK Bedingung: vec_u dot vec_n darf nicht null sein (ist im Nenner nicht definiert) 
+        // Ray-plane intersection test
+        // Check if ray is parallel to plane (direction · normal ≈ 0)
+        double rn = r.direction.dot(n);
+        if (abs(rn) < 1e-15) {  // Denominator check: direction · normal must not be zero
             return null;
         }
 
-        // Wie weit hat es der Ray von seinem Ursprung zum Schnittpunkt ?
-        // KHK: positive Richtung/negative Richtung - alpha > 0 => Punkt über grid, alpha < 0 Punkt unter grid
-        alpha1 = (d - r.origin.dot(n)) / rn;         // alpha ist Skalierungsfaktor für Strahl vec_q = vec_p + alpha * vec_u (vec_p = Aufpunkt, vec_u = Richtung genormt, vec_q = Geradengleichung in Normalenform
+        // Calculate intersection distance alpha
+        // alpha > 0: point above grid, alpha < 0: point below grid
+        alpha1 = (d - r.origin.dot(n)) / rn;  // Scale factor for ray: q = p + alpha * u
 
-        // KHK bei Raytracing nur positive Werte erwünscht, ich möchte alpha in beide Richtungen
-        /*if ( alpha1 <= 0.0){        
+        // Note: For raytracing, only positive alpha values are typically needed,
+        // but this implementation allows both directions
+        /*if ( alpha1 <= 0.0){
              return null;
         }
- */
+        */
         // Schnittpunkt q mit Ebene gefunden , liegt er im Dreieck ?
         Vec3 q = r.evaluate(alpha1);                // q = Abstand des Punktes zur Ebene
         

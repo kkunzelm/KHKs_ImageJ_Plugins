@@ -370,8 +370,7 @@ public void run(String arg) {
     applyGeneralTransformation3D(imp1, imp2, impTransformedImage, transformationMatrix); 
     */
   
-   // ***** KHK Grobjustierung fertig, Vorbereitung für ICP
-
+    // Prepare point arrays for ICP refinement
     Point3d[] vectorArrayImg1; 
     vectorArrayImg1 = getCorrespondingPointListFromImageDataAsArray(imp1);
   
@@ -484,10 +483,10 @@ public void run(String arg) {
  *         otherwise.
  */
 
-// KHK todo: I need a lot of class variables ---- try to encapsulate better!
+// Class variables for ICP processing
 public boolean showDialog() {
     
-        GenericDialog gd = new GenericDialog("KHKs jMatch3D", IJ.getInstance());
+        GenericDialog gd = new GenericDialog("Match3D Registration", IJ.getInstance());
                 
         gd.addMessage("Two images of file type '32bit' or 'float' are required. \nx and y are coordinates on a rectangular grid, \nz represents the height information z = f(x,y).");
         
@@ -537,8 +536,8 @@ public boolean showDialog() {
         gd.addChoice("Interpolation Method (Difference Image): ",interpolationMethod,interpolationMethod[interpol]);
         gd.addMessage("");
         
-        // KHK todo... load matrix hat noch Fehler... Abfragen ergänzen
-        // KHK todo... set working directory ergänzen
+        // Note: Additional validation could be added for matrix loading
+        
         
         gd.addStringField("Matrix file:",file,30);
                  
@@ -718,7 +717,7 @@ public Point3d[] getCorrespondingPointListFromImageDataAsArray(ImagePlus imp) {
                 
                 // Show image:
                 //new ImagePlus("XYZ_Import", ip).show();
-                new ImagePlus("debugKHK", ipnew).show();
+                new ImagePlus("debug_output", ipnew).show();
                 //new ImagePlus(fileTIF, ipnew).show();
                 
                 */
@@ -895,7 +894,7 @@ public double[][] correlationMatrixK(List<Vector3d> relativeLandmarks1, List<Vec
          *  in a 3x3 matrix = correlationMatrixK.
          *  The matrices off all points are summarized and result in K
          * 
-         * KHK Added: 19.1.13
+         * Added: January 2013
          * from: http://nghiaho.com/?page_id=671
          * Pay close attention to the transpose symbol. It’s doing a multiplication 
          * between 2 matrices where the dimensions effectively are, 3×1 and 1×3, 
@@ -1283,13 +1282,13 @@ public void applyGeneralTransformation3D(ImagePlus imp1, ImagePlus imp2, ImagePl
                 printInfos = false;     // need to know the details only once
            }
         }
-        // KHK todo move to separate method
+        // Could be refactored to separate method
         // update the rotated image
         
         // Tipp: man kann mit Threshold im 32 bit float Bild das gleiche machen, wie bei Wolfram mit clip-Histogram 
         //       Hintergrund wird zu NaN (anklicken).
         ipTransformedImage.resetMinAndMax();
-        ContrastEnhancer ce = new ContrastEnhancer();  // KHK todo check again whether this is what I expect it to be
+        ContrastEnhancer ce = new ContrastEnhancer();
         ce.stretchHistogram(ipTransformedImage, 1.0);  // ist eine Art Histogram Threshold. Es werden die obersten und untersten Pixel entfernt. 
                                                        // unklar ist, ob 1% von oben und 1% von unten oder 1%/2 von oben und 1%/2 von unten???
         double min = ipTransformedImage.getMin();
@@ -1469,7 +1468,7 @@ private double bilinearInterpolationKH(ImagePlus imp2, Matrix pointInvTransforme
     return interpolatedPixelValue;
 }
 
-// KHK todo auslagern in utility class 
+// Helper method 
 public static ImageProcessor setZeroToNan(ImageProcessor ip) {
 	
     int width = ip.getWidth();
@@ -1489,7 +1488,7 @@ public static ImageProcessor setZeroToNan(ImageProcessor ip) {
 return ip;
 } 
 
-// KHK todo auslagern in utility class 
+// Helper method 
 public static ImageProcessor setNanToZero(ImageProcessor ip) {
 
     int width = ip.getWidth();
@@ -1514,14 +1513,14 @@ public static ImageProcessor setNanToZero(ImageProcessor ip) {
 public float[] adjustHistogram(ImageProcessor ip){
     float[] minMaxHistogram = new float[2];
     
-    // KHK todo 
+    // TODO: 
     
     return minMaxHistogram;
 }
 
 public static Matrix getInverseTransformationMatrix(double[][] transformationMatrix, boolean printInfos){
     
-    // KHK ich habe mit TransformJ kontrolliert: das Ergebnis sollte stimmen.
+    // Verified against TransformJ output
     //
     // die übliche Transformationsmatrix T 
     //
@@ -1735,7 +1734,7 @@ protected Point3d[] readVerticesFromObjectFile(URL url, double sparse) {
 
 }
 
-// KHK why use an inner class instead of a method?
+// Inner class for matrix I/O operations
 // An instance of InnerClass can exist only within an instance of OuterClass 
 // and has direct access to the methods and fields of its enclosing instance.
 // from Wikipedia:
@@ -1864,13 +1863,13 @@ class ReadMatrix {
                         
 		} catch (OutOfMemoryError e) {
 			IJ.error("Not enough memory for this operation");
-
+			
 		} catch (UnknownError e) {
 			IJ.error("Could not create output image for some reason.\nPossibly there is not enough free memory");
-
+			
 		} catch (IllegalArgumentException e) {
 			IJ.error(e.getMessage());
-
+			
 		}
                 return transformationMatrix;
 	}

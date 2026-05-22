@@ -93,7 +93,7 @@ public class SimpleSTL_WriterVec3Based implements PlugInFilter {
 		//IJ.showStatus("Exporting as text...");
 		
 
-                // KHK old: validPoints = readVerticesForObjectFile();
+                // Old approach: validPoints = readVerticesForObjectFile();
                 
                 
                 List triangleList = makeTriangleList(imp);

@@ -1,15 +1,15 @@
 import javax.vecmath.*;
 
-//todo Root Mean Square ... durchdenken.
-
-// KDNode.java muss im gleichen Verzeichnis sein!
-
-// hier wurde die rechenzeitintensive Berechnung der nächsten Nachbarn durch einen Suchbaum optimiert
-// siehe z. B. file:///KHKsData/usr2/Recherchen/3d-matching-und-microCT-news/ICP-Erlangen-Java/Kd-tree.htm 
-// Quelle: http://www9.informatik.uni-erlangen.de:81/sfb603/Saeulen/Optimierung/Allgemein/applet2 - Zugriff 2008 
-//         (2014 nicht mehr zugängig)
-
-
+/**
+ * Iterative Closest Point (ICP) algorithm for 3D point cloud registration.
+ *
+ * Uses KD-tree for efficient nearest neighbor search (requires KDNode.java).
+ * Implements SVD-based rotation estimation (Kanatani/Horn method).
+ *
+ * References:
+ * - Besl & McKay (1992), "A Method for Registration of 3-D Shapes"
+ * - Kanatani (1994), "Analysis of 3-D Rotation Fitting"
+ */
 public class ICPAlgorithm2014 {
   
     boolean debug = true;
@@ -35,19 +35,17 @@ public class ICPAlgorithm2014 {
     public static final double ERROR_DIFF = 0.00001; // 0.1% change
 
     protected boolean firstRun;
-    protected int minimum_valid_points;     // Mindestanzahl gültiger Pixel
+    protected int minimum_valid_points;     // Minimum number of valid point pairs required
     protected boolean refine;
-    protected boolean refine_unique;        // klingt als ob jeder Punkt berücksichtigt wird
-    
-    protected boolean refine_clip;          // clipping ab bestimmter Position im Abstandshistogram, 
-                                            // z. B. nur 75 % der niedrigeren Abstände berücksichtigt, 
-                                            // Rest der Punktepaare verworfen
+    protected boolean refine_unique;        // Use only unique nearest neighbor pairs
+
+    protected boolean refine_clip;          // Clip pairs by percentile (e.g., keep only 75% lowest distances)
     protected double refine_clip_par;
-    protected boolean refine_clamp;         // gleiches wie clip. aber über statistisches Mass, z. B. > 3x mittlerer Abstand, definiert
+    protected boolean refine_clamp;         // Reject outliers by statistical threshold (e.g., > 3x median distance)
     protected double refine_clamp_par;
-    protected boolean refine_sd;            // Punkte mit Abstand von sd_par mal stdDev + mean werden ausgewählt
+    protected boolean refine_sd;            // Reject points beyond sd_par * stdDev from mean
     protected double refine_sd_par;
-    protected boolean refine_sparse;        // nur jeder  xte Punkte wird verwendet
+    protected boolean refine_sparse;        // Use only every nth point (data reduction)
     protected double refine_sparse_par;
 
 
@@ -86,10 +84,7 @@ public class ICPAlgorithm2014 {
         rotation = rotationAfterPrealignment;
         translation = translationAfterPrealignment;
         
-        
-        // diese Parameter könnte man in der Maske, in der die Bilder fürs Matching aufgerufen werden
-        // setzen/editierbar machen.
-        
+        // ICP refinement parameters (configurable via ParameterICP)
         refine = true;
 	refine_unique = refineParameters.getRefineUnique();             // nearest points are used
 	refine_clip = refineParameters.getRefineClip();                 //true;
@@ -115,7 +110,9 @@ public class ICPAlgorithm2014 {
     }
  
     
-        // wichtigste methode... der eigentliche Kern des ICP Matching
+    /**
+     * Main ICP iteration loop. Returns 4x4 transformation matrix.
+     */
     public double[][] runICP() {
 	Point3d point;
 
@@ -132,9 +129,6 @@ public class ICPAlgorithm2014 {
 
 	Matrix3d rotMatrix;// = new Matrix3d();
 	Vector3d transVector;
-
-        // KHK for debugging:
-        //rotMatrix.setIdentity();
 
         rotMatrix = rotation;
         transVector = translation;
@@ -173,10 +167,8 @@ public class ICPAlgorithm2014 {
 	//*******************************************
 	for (int i=0; i<dataPoints.length; i++) {
 	    workPoints[i] = new Point3d(dataPoints[i]);
-            // hier: erst Rotation, dann Translation...
-	    rotMatrix.transform(workPoints[i]);
-	    workPoints[i].add(transVector);
-            // System.out.println("DataPoints und Workpoints:"+dataPoints[i]+" "+workPoints[i]);
+	    rotMatrix.transform(workPoints[i]);  // Apply rotation first
+	    workPoints[i].add(transVector);       // Then translation
 	}
 
 	if (run_verbose) System.out.println("Finished initial transform");
@@ -194,11 +186,8 @@ public class ICPAlgorithm2014 {
 	    // - find corresponding pairs into int list
 	    for (int i=0; i<workPoints.length; i++) {
 		point = workPoints[i];
-                // KHK den Teil mit x0, x1 verstehe ich nicht. 
-                // So wie ich das verstehe, müssen alle Werte gleich Null werden und werden sie auch. 
-                // Soll das sicherstellen, dass es keine Werte außerhalb der Bounding-Box gibt?
-                
-		// x0..z1 are the distances OUTSIDE the bounding box
+
+		// Compute distances outside model bounding box (0 if inside)
 		x0 = modelCorner0.x - point.x; if (x0 < 0.0) { x0 = 0.0; }
 		x1 = point.x - modelCorner1.x; if (x1 < 0.0) { x1 = 0.0; }
 		y0 = modelCorner0.y - point.y; if (y0 < 0.0) { y0 = 0.0; }
@@ -240,7 +229,6 @@ public class ICPAlgorithm2014 {
 	    dist_order_count = dist_order_write;
 		
  
-            // KHK todo: clip_gradient implementieren
 	    if (refine) {
 
 		// REFINE HERE
@@ -269,9 +257,8 @@ public class ICPAlgorithm2014 {
 		
 		}
 
-		// bring in sorted order
-		// KHK das war der Originalaufruf: sort(0, dist_order_count-1);
-                sortKH(0, dist_order_count-1);      // Aufruf meiner Variante
+		// Sort by distance (ascending)
+                sortKH(0, dist_order_count-1);
                 
 		//sort(0, 5);
 		
@@ -370,50 +357,15 @@ public class ICPAlgorithm2014 {
 		}		
 
 	    } // point refining on/off
-            
-            // KHK else is commented ... it is the same as refine clamp. This part could be deleted
-	    else {          
-// 		double last_distance = 2.5 * last_error;        // last_error = mean squared distance
-// 		dist_order_write = 0;
-// 		for (int i=0; i<dist_order_count; i++) {
-// 		    double di = sort_dist(i); // = Double.POSITIVE_INFINITY;
-// 		    if (di <= last_distance) {
-// 			dist_order[dist_order_write++] = dist_order[i];
-// 		    } 
-// 		}
-// 		dist_order_count = dist_order_write; // update
+	    else {
+		// No refinement - use all corresponding points
 	    }
 
-            // KHK: ab hier Berechung des Centroids 
-            
-            //*************************** KHK explanation
-
-            /* this method implements formula (3) of Kanatani/Horn and others
-             *  the weight is set to "1". It is a scaling factor only.
-             * KHK exactly the same method is implemented for the corresponding landmark registration
-             *  Formula (3):
-             *
-             *      K = SUM(vectorPoint1 * vectorPoint'1^T)  --> ^T means transposed
-             *
-             *  in detail:
-             *
-             *  Each point consists of 3 coordinates x, y, z
-             *  Each point is treated as a vector.
-             *  The coordinates of these vectors are arranged vertically
-             *           ( x1 )
-             *  Point1 = ( y1 )
-             *           ( z1 )
-             * 
-             *  Point1'^T = (x'1, y'1, z'1) 
-             * 
-             *  The mark "'" means the corresponding point in the second image
-             * 
-             *  The multiplication of the two 3x1 vectors results 
-             *  in a 3x3 matrix = correlationMatrixK.
-             *  The matrices off all points are summarized and result in K
-             * 
-             */
-             //*************************** KHK explanation
+            // Compute centroids and correlation matrix K (Kanatani/Horn method)
+            //
+            // K = SUM(p_i * p'_i^T) where p_i and p'_i are corresponding points
+            // centered at their respective centroids.
+            // K is a 3x3 correlation matrix used for SVD-based rotation estimation.
             
             
             
@@ -424,9 +376,7 @@ public class ICPAlgorithm2014 {
 	    rMatrix.setZero();          // GMatrix
 	    addMatrix.setZero();        // GMatrix
 
-            // Berechnung des Centroids indem alle Punkte summiert werden und durch die Zahl der Punkte dividiert wird
-            // jede einzelne Achse (x,y,z) wird separat addiert und dividiert (-> Division = .scale)
-            
+            // Sum all points to compute centroid (divide by count using scale())
 	    for (int i=0; i<dist_order_count; i++) {
 		int j = dist_order[i]; // = i if unsorted
 		//if (corresp[i] >= 0) {
@@ -437,8 +387,8 @@ public class ICPAlgorithm2014 {
 	    }
 
 	    if (dist_order_count > 0) {
-		dataCenter.scale(1.0 / ((double) dist_order_count));     // scale = hier Division durch Zahl der addierten Punkte
-		modelCenter.scale(1.0 / ((double) dist_order_count));    // d.h. wir haben den Mittelwert aller Punkte = Centroid!
+		dataCenter.scale(1.0 / ((double) dist_order_count));   // Centroid = mean of all points
+		modelCenter.scale(1.0 / ((double) dist_order_count));
 	    }
 	    
 	    if (run_verbose) System.out.println("Centers:");
@@ -446,43 +396,21 @@ public class ICPAlgorithm2014 {
 	    if (run_verbose) System.out.println("  "+dataCenter);
 
 	    
-	    GVector dataCenterVector = new GVector(dataCenter); //  * Constructs a new GVector (javax.vecmath) and copies the initial values
-                                                                //  * from the specified tuple - in this case a Point3d.  
-                                                                //  * Point 3d = java.lang.Object +--javax.vecmath.Tuple3d  +--javax.vecmath.Point3d
+	    GVector dataCenterVector = new GVector(dataCenter);
 	    GVector modelCenterVector = new GVector(modelCenter);
 	    GVector dPoint = new GVector(3);
 	    GVector mPoint = new GVector(3);
+
+	    // Build correlation matrix K = SUM((m - m_center) * (d - d_center)^T)
 	    for (int i=0; i<dist_order_count; i++) {
-		int j = dist_order[i]; // = i if unsorted
-		//if (corresp[j] >= 0) {
-		    dPoint.set(dataPoints[j]);                 
-		    mPoint.set(modelPoints[corresp[j]]);        // ACHTUNG diese Zeile ist enorm wichtig!!!!
-                                                                // hier wird bei jedem Durchgang eine bessere Zuordnung für die 
-                                                                // Punktelisten verwendet. Dadurch wird die Rotation und Translation 
-                                                                // auch immer bessere Ergebnisse erzielen.
-                                                                // Es ist aber immer nur eine Rotation/Translation... es wird hier nichts akkumuliert!!
+		int j = dist_order[i];
+		    dPoint.set(dataPoints[j]);
+		    mPoint.set(modelPoints[corresp[j]]);  // Use current correspondence pairs
 
-		    dPoint.sub(dataCenterVector);               // Punkte Liste - von den einzelnen Punkten wird der Centroid abgezogen
-                                                                //  * Sets the value of this vector to the vector difference of itself
-                                                                // * and vector (this = this - vector).
+		    dPoint.sub(dataCenterVector);  // Center the points
 		    mPoint.sub(modelCenterVector);
-		    addMatrix.mul(mPoint, dPoint);              // addMatrix ist als GMatrix 3x3 definiert
-                                                                // addMatrix entspricht Kanatani's im Prinzip: vectorPoint1 * vectorPoint'1^T
-                                                                // mPoint = row vector, dPoint = column vector
-                                                                // Vektormultiplikation, mPoint, dPoint sind Vektoren
-                                                                 /* Computes the outer product of the two vectors; multiplies the
-                                                                 * the first vector by the transpose of the second vector and places
-                                                                 * the matrix result into this matrix.  This matrix must be
-                                                                 * be as big or bigger than getSize(v1)xgetSize(v2).
-                                                                 */
-                    
-		    rMatrix.add(addMatrix);                      /**
-                                                                 * Sets the value of this matrix to sum of itself and matrix m1.
-                                                                 * @param m1 the other matrix (rMatrix wird bei ca. Z 386 mit Null initialisiert
-                                                                 * 
-                                                                 *  rMatrix entspricht: K = SUM(vectorPoint1 * vectorPoint'1^T) in der Kanatani Nomenklatur
-                                                                 */  
-
+		    addMatrix.mul(mPoint, dPoint);  // Outer product: m * d^T
+		    rMatrix.add(addMatrix);         // Accumulate into K
 	    }
 	    
 
@@ -490,8 +418,6 @@ public class ICPAlgorithm2014 {
                 System.out.println("Finished to calculate the correlation matrix K: Accumulated centers and rotation Matrix");
             }
             
-            // if (dist_order_count >= 3) {     //... war Originalaufruf
-            // Modifikation für minimum_valid_points
             System.out.println("Minimum valid points: "+ minimum_valid_points);
 	    if (dist_order_count >= minimum_valid_points) {
 		if (run_verbose) {
@@ -500,8 +426,7 @@ public class ICPAlgorithm2014 {
                     System.out.println(rMatrix.toString());
                 }
 
-                //KHK: ab hier SVD singular value decomposition 
-		// use Jama, not javax.vecmath (buggy)
+		// SVD decomposition using JAMA (javax.vecmath SVD is buggy)
 		
 		rMatrix.getRow(0, r_array[0]);              // getRow(int row, double[] array) Places the values of the specified row into the array parameter.
 		rMatrix.getRow(1, r_array[1]);
@@ -551,20 +476,9 @@ public class ICPAlgorithm2014 {
 		if (run_verbose) {
                     System.out.println("  extracting rot and trans");
                 }
-		//rMatrix.mul(U, V);
-		rMatrix.mulTransposeRight(U, V);  // mulTransposeRight(Matrix3d m1, Matrix3d m2) 
-                                                  // Multiplies matrix m1 times the transpose of matrix m2, and places the result into this.
-                                                  // also: U*V^T
-		rMatrix.get(rotMatrix);           // rMatrix.get(Matrix3d m1) Places the values in the upper 3x3 of this GMatrix into the matrix m1.
-                
-		// rMatrix = GMatrix - die Korrelationsmatrix K
-                // in rotMatrix ist jetzt die neue, aktuelle Rotationsmatrix für diesen einen Korrekturschritt enthalten
-                
-                /* Places the values in the upper 3x3 of this GMatrix into
-                 * the matrix m1.
-                 * @param m1  The matrix that will hold the new values
-                 *  public final void get(Matrix3d m1)
-                 */  
+		// Rotation matrix R = U * V^T
+		rMatrix.mulTransposeRight(U, V);
+		rMatrix.get(rotMatrix);  
    
 		// Test rotMatrix, since GMatrix has no determinant...
 		if (rotMatrix.determinant() < 0.0) {
@@ -577,35 +491,15 @@ public class ICPAlgorithm2014 {
 		    rMatrix.get(rotMatrix);
 		}
 		
-		//rotMatrix.transpose();    // das wäre dann die Umkehrfunktion der Rotationsmatrix R^T = R^-1
-
-		
-                
-                // KH wichtig: wie bei meiner Vorwärtstransformation wird einer der beiden 
-                // Centroidvektoren rotiert, bevor die Differenz als Translationsvektor berechnet wird.
+		// Compute translation: t = model_center - R * data_center
 		rotMatrix.transform(dataCenter);
-		transVector.sub(modelCenter, dataCenter);           // werden die bisherigen Inhalte des Translationsvektor hier wirklich sauber überschrieben?
-                                                                    // falls ja, dann wäre jetzt hier die Translation dieses einen Matching-Schrittes enthalten.
+		transVector.sub(modelCenter, dataCenter);
 		
 		// Apply motion (preliminary)
 				
+		// Apply current transformation to create new work points for next iteration
 		for (int i=0; i<dataPoints.length; i++) {
-		    // Apply Transformation
-		    rotMatrix.transform(dataPoints[i], workPoints[i]); // rotMatrix ist 3x3 Matrix
-                                                                         /**
-                                                                         * Multiply this matrix by the tuple t and and place the result
-                                                                         * into the tuple "result" (result = this*t).
-                                                                         * @param t  the tuple to be multiplied by this matrix
-                                                                         * @param result  the tuple into which the product is placed
-                                                                         *  public final void transform(Tuple3d t, Tuple3d result)
-                                                                         * 
-                                                                         * Hier werden also die NEUEN WorkPoints (alte werden überschreiben) 
-                                                                         * generiert, indem anhand der unveränderten dataPoints mit der neuen, besseren
-                                                                         * Transformation die workPoints an neuer Stelle für die folgende Berechnung
-                                                                         * der nearest neighbor Struktur verwendet werden!!
-                                                                         * 
-                                                                         */
-   
+		    rotMatrix.transform(dataPoints[i], workPoints[i]);
 		    workPoints[i].add(transVector);
 		}
 		if (run_verbose) {
@@ -616,18 +510,11 @@ public class ICPAlgorithm2014 {
                 }
                  */
 
-                //************************************************************************
-                // KHK: ab hier Abstandsmass berechnet , Fehler der minimiert werden soll
-                
-		//c = 0;
+		// Compute mean squared error (MSE)
 		error = 0.0;
 		for (int i=0; i<dist_order_count; i++) {
-		    int j = dist_order[i]; // = i if unsorted
-		    //if (corresp[j] >= 0) {
-                        // KHK error metric: error = mean of squared distance 
-			error += workPoints[j].distanceSquared(modelPoints[corresp[j]]);     // KH: distanceSquared is a method of tuple3d from vecmath
-			//c++;
-			//}
+		    int j = dist_order[i];
+			error += workPoints[j].distanceSquared(modelPoints[corresp[j]]);
 		}
 		if (dist_order_count>0) {
                     error /= (double) dist_order_count;
@@ -653,15 +540,7 @@ public class ICPAlgorithm2014 {
                     System.out.println("Translation Vector:"+transVector);
                 } 
 		
-                // KHK Interaktion mit Applet auskommentieren
-                // evtl. als Abfrage:
-                // if (!callFromMatching) ... then belassen, else ignorieren und unten weiterarbeiten
-
-                 
-		// if (run_verbose) System.out.println("Set new transform in scene");
-		      
-
-                // check abort conditions
+                // Check convergence criteria
 				
 		//error *= visualScale;
                 
@@ -674,7 +553,7 @@ public class ICPAlgorithm2014 {
 		if (error < ERROR_BOUND) {
 		    finished = true;
 		}
-		if (Math.abs(error-last_error) / error < ERROR_DIFF) {          // KHK: relative improvement less then ERROR_DIFF, at present: < 0.1% change
+		if (Math.abs(error-last_error) / error < ERROR_DIFF) {  // Relative improvement < 0.1%
 		    finished = true;
 		}
 		last_error = error;
@@ -685,10 +564,8 @@ public class ICPAlgorithm2014 {
 		finished = true;
 	    }
 	} // while(!finished)
-        
-        // Ende der Hauptschleife!!
 
-	// finished, or aborted.
+	// ICP converged or aborted
         
         System.out.println("");
         System.out.println("*******************************");
@@ -735,8 +612,7 @@ public class ICPAlgorithm2014 {
        
        
 
-    } // run()
- // KHK: Ende der Run Methode
+    } // runICP()
     
 
 
@@ -834,24 +710,22 @@ public class ICPAlgorithm2014 {
         return true;
     }
     
-    // KHK todo als eigenes Objekt mit Rückgabe von stdDev und mean ... anlegen a la ParameterICP
-    // Methode funktioniert, wird im Moment nicht genutzt
+    /**
+     * Computes standard deviation of squared Euclidean distances (currently unused).
+     */
     private double getStdDevSquaredEuklid(int dist_order_count, Point3d[] workPoints, Point3d[] modelPoints, int[] corresp, Matrix3d rotMatrix, Vector3d transVector){
      
                 for (int i=0; i<dataPoints.length; i++) {
                     workPoints[i] = new Point3d(dataPoints[i]);
-                    // hier: erst Rotation, dann Translation...
                     rotMatrix.transform(workPoints[i]);
                     workPoints[i].add(transVector);
-                    // System.out.println("DataPoints und Workpoints:"+dataPoints[i]+" "+workPoints[i]);
                 }
         
 		double error = 0.0;
 		for (int i=0; i<dist_order_count; i++) {
 		    int j = dist_order[i]; // = i if unsorted
 		    //if (corresp[j] >= 0) {
-                        // KHK error metric: error = mean of squared distance 
-			error += workPoints[j].distanceSquared(modelPoints[corresp[j]]);     // KH: distanceSquared is a method of tuple3d from vecmath
+			error += workPoints[j].distanceSquared(modelPoints[corresp[j]]);
 			//c++;
 			//}
 		}
@@ -873,15 +747,15 @@ public class ICPAlgorithm2014 {
                 return stdDev;
     }
     
-    // Methode funktioniert, wird im Moment nicht genutzt
+    /**
+     * Computes mean squared Euclidean distance (currently unused).
+     */
     private double getMeanSquaredEuklid(int dist_order_count, Point3d[] workPoints, Point3d[] modelPoints, int[] corresp, Matrix3d rotMatrix, Vector3d transVector){
         
                 for (int i=0; i<dataPoints.length; i++) {
                     workPoints[i] = new Point3d(dataPoints[i]);
-                    // hier: erst Rotation, dann Translation...
                     rotMatrix.transform(workPoints[i]);
                     workPoints[i].add(transVector);
-                    // System.out.println("DataPoints und Workpoints:"+dataPoints[i]+" "+workPoints[i]);
                 }
         
         
@@ -889,8 +763,7 @@ public class ICPAlgorithm2014 {
 		for (int i=0; i<dist_order_count; i++) {
 		    int j = dist_order[i]; // = i if unsorted
 		    //if (corresp[j] >= 0) {
-                        // KHK error metric: error = mean of squared distance 
-			error += workPoints[j].distanceSquared(modelPoints[corresp[j]]);     // KH: distanceSquared is a method of tuple3d from vecmath
+			error += workPoints[j].distanceSquared(modelPoints[corresp[j]]);
 			//c++;
 			//}
 		}
