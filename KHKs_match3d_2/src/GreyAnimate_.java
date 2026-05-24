@@ -8,6 +8,8 @@ import ij.plugin.filter.PlugInFilter;
 import ij.process.*;
 import ij.gui.*;
 import ij.io.*;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 
 
 /**
@@ -16,11 +18,17 @@ import ij.io.*;
  *
  * Uses Sobel operator for gradient estimation.
  *
+ * Creates a Greycast visualization window with synchronized ROIs to the
+ * original 2.5D data image. Mark your polygon on the Greycast image for
+ * better visualization - the coordinates will be automatically synced to
+ * the original image for use with Match3D.
+ *
  * @author Bob Dougherty (original, 2002-04-10)
  * @author Karl-Heinz Kunzelmann (modifications, 2002-06-18)
  *         - Added diffuse reflection illumination model (GreyAnimate)
  *         - Window titles reference active window
  *         - Separate x- and y-scale support
+ *         - Synchronized ROIs between Original and Greycast windows
  */
 
 public class GreyAnimate_ implements PlugInFilter {
@@ -47,98 +55,127 @@ public class GreyAnimate_ implements PlugInFilter {
 
         // Get pixel size (supports different x and y scales)
         FileInfo fi1 = imp.getFileInfo();
-        double dx =  fi1.pixelWidth;
-        double dy =  fi1.pixelHeight;
-        // double dx = getScale("x");
-        // double dy = getScale("y");
+        double dx = fi1.pixelWidth;
+        double dy = fi1.pixelHeight;
+
         if (canceled) {
             return;
         }
 
-        //Create new stacks for the output.
-        ImageStack imsGreyanim = new ImageStack(w, h);
+        // Create stack for greycast only - original image stays as is
+        ImageStack imsGreycast = new ImageStack(w, h);
 
-        //Go through the slices of the input stack.
+        // Go through the slices of the input stack.
         for (int i = 0; i < numSlices; i++) {
 
-            //Get a slice and make copies of the pixel arrays.
+            // Get a slice and make copies of the pixel arrays.
             ImageProcessor ipSlice = stack.getProcessor(i + 1);
             float[] gradX = (float[])ipSlice.getPixelsCopy();
             float[] gradY = (float[])ipSlice.getPixelsCopy();
 
-            //Put the pixel arrays into image processors for the convolutions.
+            // Put the pixel arrays into image processors for the convolutions.
             ImageProcessor ipGradX = new FloatProcessor(w, h);
             ipGradX.setPixels(gradX);
             ImageProcessor ipGradY = new FloatProcessor(w, h);
             ipGradY.setPixels(gradY);
 
-            //Evaluate the gradients.
+            // Evaluate the gradients.
             ipGradX.convolve3x3(kernelX);
             ipGradY.convolve3x3(kernelY);
 
-            //Make places for the results.
-            FloatProcessor ipTheta = new FloatProcessor(w, h);
-
+            // Make places for the results.
             FloatProcessor ipGreyanim = new FloatProcessor(w, h);
-            float[] theta = (float[])ipTheta.getPixels();
             float[] greyanim = (float[])ipGreyanim.getPixels();
 
+            // Get original z-values to detect missing data (z=0 or NaN)
+            float[] originalZ = (float[])ipSlice.getPixels();
+
             // Extract orientation data from the gradients of the range image.
-            //
-            // Surface normal vector components:
-            //   nx = cos(phi) * sin(theta)
-            //   ny = sin(phi) * sin(theta)
-            //
-            // Range image gradients: gx = -nx/nz, gy = -ny/nz
-            //
-            // Solving for angles:
-            //   phi = atan2(gy, gx)  -- azimuth angle
-            //   theta = atan(sqrt(gx^2 + gy^2))  -- polar angle (inclination)
-            //
-            // Note: atan2(y, x) returns the angle in radians between the positive
-            // x-axis and the point (x, y), handling all quadrants correctly.
-            //
             // Shading model (diffuse reflection): greyanim = cos(theta)
-            //
-            // Reference: Neugebauer's original implementation used Prewitt filter
-            // with formula: 255 * (1.0 - atan(hypot(a,b)) / (PI/2))
-            // This implementation uses Sobel filter with cos(theta) model.
-
-
-
-
             for (int y = 0; y < h; y++) {
                 for (int x = 0; x < w; x++) {
                     int index = x + w * y;
-                    // The derivative requires factors: 1/(2*dx) for centered finite
-                    // difference and 1/4 for kernel coefficients (Taylor series approximation)
+
+                    // Check for missing data in original (z=0 or NaN)
+                    // These are undefined regions (e.g., shadows in laser triangulation data)
+                    if (originalZ[index] == 0.0f || Float.isNaN(originalZ[index])) {
+                        greyanim[index] = Float.NaN;  // Mark as undefined
+                        continue;
+                    }
+
                     double gx = gradX[index] / (8 * dx);
                     double gy = gradY[index] / (8 * dy);
-                    theta[index] = (float)Math.atan(Math.sqrt(gx * gx + gy * gy));
+                    double theta = Math.atan(Math.sqrt(gx * gx + gy * gy));
+                    float cosTheta = (float)Math.cos(theta);
 
-                    // Apply diffuse reflection model: intensity = cos(theta)
-                    // Note: z-values of 0.0 indicate undefined regions (e.g., shadows
-                    // in laser triangulation scanner data where no 3D values exist)
-                    float cos = (float)Math.cos(theta[index]);
-                    greyanim[index] = cos;
-
+                    // Set very small values (nearly flat areas) to zero
+                    // to improve contrast for steep areas
+                    greyanim[index] = (cosTheta < 0.01f) ? 0.0f : cosTheta;
                 }
             }
 
-            //Put the results in the destination stacks.
-            ipGreyanim.setMinAndMax(0, 0);
-            imsGreyanim.addSlice("Greyanim-" + imp.getShortTitle(), ipGreyanim);
+            ipGreyanim.setMinAndMax(0, 1);
+            imsGreycast.addSlice("Slice-" + (i + 1), ipGreyanim);
         }
 
-        // Create new images using the new stacks.
+        // Create the Greycast image
+        String baseName = imp.getShortTitle();
+        ImagePlus impGreycast = new ImagePlus("Greycast-" + baseName, imsGreycast);
 
-        ImagePlus impGreyanim = new ImagePlus("Greyanim-" + imp.getShortTitle(), imsGreyanim);
+        // Copy calibration from original (important for pixel spacing)
+        impGreycast.setCalibration(imp.getCalibration());
 
-        impGreyanim.setStack(null, imsGreyanim);
+        // Display the Greycast image
+        impGreycast.show();
 
-        // Display the new stacks.
-        impGreyanim.show();
+        // Position Greycast window next to original
+        ImageWindow winOriginal = imp.getWindow();
+        ImageWindow winGreycast = impGreycast.getWindow();
+        if (winOriginal != null && winGreycast != null) {
+            java.awt.Point loc = winOriginal.getLocation();
+            winGreycast.setLocation(loc.x + winOriginal.getWidth() + 10, loc.y);
+        }
+
+        // Set up ROI synchronization using WindowListener
+        // When a window gains focus, copy ROI from the other window
+        if (winOriginal != null && winGreycast != null) {
+            // When Original window gains focus: copy ROI from Greycast
+            winOriginal.addWindowListener(new RoiSyncWindowListener(impGreycast, imp));
+            // When Greycast window gains focus: copy ROI from Original
+            winGreycast.addWindowListener(new RoiSyncWindowListener(imp, impGreycast));
+        }
+
     }
+
+    /**
+     * Window listener that copies ROI from source image to target image
+     * when the target window gains focus.
+     */
+    static class RoiSyncWindowListener extends WindowAdapter {
+        private final ImagePlus source;
+        private final ImagePlus target;
+
+        /**
+         * @param source Image to copy ROI FROM
+         * @param target Image to copy ROI TO (the window being activated)
+         */
+        public RoiSyncWindowListener(ImagePlus source, ImagePlus target) {
+            this.source = source;
+            this.target = target;
+        }
+
+        @Override
+        public void windowActivated(WindowEvent e) {
+            Roi sourceRoi = source.getRoi();
+
+            if (sourceRoi != null) {
+                // Copy ROI from source to target when window is activated
+                Roi roiCopy = (Roi) sourceRoi.clone();
+                target.setRoi(roiCopy);
+            }
+        }
+    }
+
     /**
      * Prompts user for pixel spacing in the specified direction.
      * @param direction "x" or "y" direction identifier
@@ -155,5 +192,3 @@ public class GreyAnimate_ implements PlugInFilter {
         return (double)gd.getNextNumber();
     }
 }
-
-

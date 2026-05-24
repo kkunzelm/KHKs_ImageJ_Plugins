@@ -316,7 +316,7 @@ public class KDNode {
 
         }
 
-        // partioning: first..pivot-1, pivot, pivot+1..last                 Pivot = Achse, Drehpunkt, vermutl. Mittenelement
+        // Partitioning: first..pivot-1, pivot, pivot+1..last (pivot = axis divider, typically middle element)
 
         int left, right;
         double pivot_value = 0.0;

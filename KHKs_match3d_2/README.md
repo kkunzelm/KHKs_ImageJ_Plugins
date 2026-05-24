@@ -2,6 +2,18 @@
 
 A suite of ImageJ plugins for registering 2.5D surface scans and quantifying material loss, originally developed for dental wear research.
 
+## Personal Remarks
+
+Over the course of my career, I have developed numerous plugins to support my research. I learned to program using [ImageJ](https://imagej.nih.gov/ij/). As a self-taught developer, my learning was always problem-driven. This approach has clear advantages—project-based motivation leads to rapid progress and tangible results. However, it also has a significant drawback: without formal training, one often feels that the resulting code is inelegant or even amateurish. The fear of embarrassment in the eyes of professional developers creates a substantial barrier to publishing code that could save others considerable effort.
+
+I have also come to understand why so much documentation is inadequate. As a developer, you are relieved when a project finally works. Then everyday responsibilities take over. This is why most of my plugins have been on GitHub for years without even a proper README file.
+
+In 2024, I initiated an effort to improve the documentation of my plugins. However, while working with ImageJ was quite accessible for a self-taught programmer, the evolution to [Fiji](https://fiji.sc/) has made things considerably more complex. Fiji is excellent software—I use it regularly because it includes many plugins that work well together. Yet for hobbyist programmers, the sophisticated software tools required for distributed collaboration present a significant learning curve. In 2024, I thought a new IDE might simplify things. Instead, I spent valuable time learning the intricacies of IDE configuration rather than simply writing code. The time invested in IntelliJ IDEA once again prevented progress on documentation.
+
+Now there is help for this problem. I have utilized [Claude Code](https://claude.ai/claude-code) to assist with this effort and am providing an updated, easier-to-install version of my plugins. Claude has generated the majority of the documentation based on my code, my comments, and extended documentation that I maintain locally.
+
+I have chosen to keep everything as simple as possible. The 2026 workflow involves: installing my plugins, adding the latest ImageJ JAR file, updating external dependencies if necessary, and after successful compilation, manually copying the newly built plugin JAR from the `dist` directory to the ImageJ plugins folder.
+
 ## Purpose
 
 Match3D enables researchers to:
@@ -52,7 +64,8 @@ The primary use case is comparing dental surface scans taken at different time p
 | Plugin | Description |
 |--------|-------------|
 | **KHKsRangeDataTransformJ** | Applies transformation matrices to depth images |
-| **GreyAnimate** | Creates animated visualizations of depth data |
+| **GreyAnimate (Sobel)** | Creates shaded surface visualization with synchronized ROIs |
+| **GreyAnimate (Prewitt/Neugebauer)** | Alternative shading using Neugebauer's linear model |
 
 ## Installation
 
@@ -96,6 +109,31 @@ cp dist/KHKs_match3d_2.jar /path/to/ImageJ/plugins/
    - Transformed image aligned to the source
    - Transformation matrix (rotation + translation)
    - Registration error statistics
+
+### Using GreyAnimate for Easier Polygon Marking
+
+The original 2.5D depth images (with z-values as pixel intensities) can be difficult to interpret visually. **GreyAnimate (Sobel)** creates a shaded surface visualization that makes it easier to identify landmarks for polygon marking.
+
+#### Workflow
+
+1. **Open your 2.5D depth image** (e.g., a VIFF file)
+2. Run **Plugins > KHKs Match3D > GreyAnimate (Sobel)**
+   - Creates a "Greycast" window showing the shaded surface
+   - The original image remains unchanged
+   - Both windows are positioned side by side
+3. **Draw your polygon ROI on the Greycast image** (better visualization)
+   - Use the Polygon selection tool
+   - Complete the polygon (double-click or right-click to close)
+4. **Click on the original image window** to activate it
+   - The ROI is automatically synchronized to the original image
+5. **Use the original image in Match3D** (it contains the z-values needed for registration)
+
+#### Technical Notes
+
+- ROIs are synchronized when switching between windows (window activation)
+- The Greycast visualization uses a diffuse reflection model: `intensity = cos(theta)`
+- Areas with z=0 or NaN in the original (undefined/shadow regions) are marked as NaN in the Greycast
+- Very steep areas (cos(theta) < 0.01) are set to black for better contrast
 
 ### ICP Refinement Schemes
 
@@ -172,13 +210,14 @@ Dependencies are automatically downloaded to `../external/` on first build:
 ```
 KHKs_match3d_2/
 ├── src/
-│   ├── de/lmu/dental/match3d/       # Core registration package
+│   ├── de/kunzelmann/match3d/       # Core registration package
 │   │   ├── Match3d_...java          # Main plugin
 │   │   ├── ICPAlgorithm2014.java    # ICP implementation
 │   │   ├── KDNode.java              # KD-tree
 │   │   ├── ParameterICP.java        # ICP configuration
 │   │   ├── SVD.java                 # Singular value decomposition
-│   │   └── geometry/                # 3D geometry classes
+│   │   ├── geometry/                # 3D geometry classes
+│   │   └── marchingcubes/           # Marching cubes algorithm
 │   ├── FitPlaneCubicSphere_.java    # Surface fitting plugin
 │   ├── ViffReader.java              # VIFF I/O
 │   └── ...                          # Other plugins

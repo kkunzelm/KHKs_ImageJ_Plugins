@@ -24,8 +24,8 @@ public class SVD {
         */
 
         /*
-         * todo: als Test, ob die Zerlegung stimmt
-         * Simply multiply U*S*V^T to verify: should return A
+         * TODO: Verification test
+         * Multiply U*S*V^T to verify decomposition correctness: should return A
          */
 
         // Drill to show different ways to construct a matrix

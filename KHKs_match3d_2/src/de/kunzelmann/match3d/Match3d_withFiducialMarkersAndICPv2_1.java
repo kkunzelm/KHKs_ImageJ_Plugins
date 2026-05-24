@@ -710,12 +710,27 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
     }
 
 
+    /**
+     * Extracts all valid 3D points from image data for ICP registration.
+     *
+     * For stacks created by GreyAnimate (Original + Greycast), this method
+     * automatically reads Z-values from slice 1 (original 2.5D data).
+     *
+     * @param imp ImagePlus containing the image or stack
+     * @return Array of 3D points with x,y coordinates and z values
+     */
     public Point3d[] getCorrespondingPointListFromImageDataAsArray(ImagePlus imp) {
 
         int count = 0;
 
-        ImageProcessor ip = imp.getProcessor();
-
+        // For stacks (e.g., from GreyAnimate), always use slice 1 for Z-values
+        ImageProcessor ip;
+        if (imp.getStackSize() > 1) {
+            ip = imp.getStack().getProcessor(1);  // Always use first slice for Z-values
+            System.out.println("Stack detected: Using slice 1 (original data) for ICP point cloud");
+        } else {
+            ip = imp.getProcessor();
+        }
 
         FileInfo fi;
         fi = imp.getFileInfo();
@@ -750,7 +765,7 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
 
                 /*
                 if (i % 20 == 0 && j % 20 == 0){
-                    System.out.println("i: " + i + " j: " + j + " z-Wert: " + ip.getf(j,i)+ " i*Breite+j: " + (ip.getWidth()*i+j)
+                    System.out.println("i: " + i + " j: " + j + " z-value: " + ip.getf(j,i)+ " i*width+j: " + (ip.getWidth()*i+j)
                     + " count: " + count);
                 }
                 */
@@ -839,19 +854,32 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
 
 
     /**
-         * Returns ArrayList of Vector3d
-         *
-         * @param imp
-         * @param polyRoi
-         * @return
-         */
+     * Returns ArrayList of Vector3d from polygon ROI coordinates.
+     *
+     * For stacks created by GreyAnimate (Original + Greycast), this method
+     * automatically reads Z-values from slice 1 (original 2.5D data) regardless
+     * of which slice the polygon was drawn on. This allows marking polygons on
+     * the Greycast visualization while using the actual height data for Match3D.
+     *
+     * @param imp ImagePlus containing the image or stack
+     * @param polyRoi Polygon ROI with landmark points
+     * @return List of 3D vectors with x,y coordinates and z values from the data
+     */
     public List<Vector3d> getCorrespondingPointListFromPolygonRoi(ImagePlus imp, PolygonRoi polyRoi) {
         List<Vector3d> vectorList;
         vectorList = new ArrayList<Vector3d>();
 
-        ImageProcessor ip = imp.getProcessor();
-        FileInfo fi;
+        // For stacks (e.g., from GreyAnimate), always use slice 1 for Z-values
+        // Slice 1 contains the original 2.5D data, Slice 2 contains the visualization
+        ImageProcessor ip;
+        if (imp.getStackSize() > 1) {
+            ip = imp.getStack().getProcessor(1);  // Always use first slice for Z-values
+            System.out.println("Stack detected: Using slice 1 (original data) for Z-values");
+        } else {
+            ip = imp.getProcessor();
+        }
 
+        FileInfo fi;
         fi = imp.getFileInfo();
 
         if (fi.fileType != FileInfo.GRAY32_FLOAT) {
@@ -892,15 +920,30 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
         return vectorList;
     }
 
+    /**
+     * Extracts 3D points from image data with sparse sampling.
+     *
+     * For stacks created by GreyAnimate (Original + Greycast), this method
+     * automatically reads Z-values from slice 1 (original 2.5D data).
+     *
+     * @param imp ImagePlus containing the image or stack
+     * @return List of 3D vectors with sparse sampling
+     */
     public List<Vector3d> getCorrespondingPointListFromImageData(ImagePlus imp) {
         List<Vector3d> vectorList;
         vectorList = new ArrayList<Vector3d>();
 
         int step = 10; // quick and dirty data reduction
 
-        ImageProcessor ip = imp.getProcessor();
-        FileInfo fi;
+        // For stacks (e.g., from GreyAnimate), always use slice 1 for Z-values
+        ImageProcessor ip;
+        if (imp.getStackSize() > 1) {
+            ip = imp.getStack().getProcessor(1);  // Always use first slice for Z-values
+        } else {
+            ip = imp.getProcessor();
+        }
 
+        FileInfo fi;
         fi = imp.getFileInfo();
 
         if (fi.fileType != FileInfo.GRAY32_FLOAT) {
@@ -1208,7 +1251,7 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
 
 
                 double scale = fi.pixelWidth; // pixelHeigth and pixelWidth must be the same
-                //set(int i,int j,double s) - Achtung: Zeile dann Spalte
+                // set(int i, int j, double s) - Note: row then column
                 Matrix point = new Matrix(4, 1);
                 Matrix pointTransformed;      // = new Matrix(4,1);
                 point.set(0, 0, u * scale);

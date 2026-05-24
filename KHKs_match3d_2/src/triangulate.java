@@ -20,8 +20,8 @@
  *
  */
 
-// in main() wird nv = 20 definiert
-// in triangle() wird int trimax, emax  = 200; wird aber automatisch angepasst emax += 100;
+// In main(), nv (number of vertices) defaults to 20
+// In Triangulate(), trimax and emax start at 200 but are automatically expanded (emax += 100)
 // e = edges, tri = triangles
 
 
@@ -221,7 +221,7 @@ public class triangulate {
         pxyz[nv + 2].x = xmid + 2.0 * dmax;
         pxyz[nv + 2].y = ymid - dmax;
         pxyz[nv + 2].z = 0.0;
-        v[0].p1 = nv;                   // v  ist der Dreiecks-Array
+        v[0].p1 = nv;                   // v is the triangle array
         v[0].p2 = nv + 1;
         v[0].p3 = nv + 2;
         complete[0] = false;
@@ -289,7 +289,7 @@ public class triangulate {
                     v[j].p1 = v[ntri - 1].p1;           // triangle is deleted from list
                     v[j].p2 = v[ntri - 1].p2;
                     v[j].p3 = v[ntri - 1].p3;
-                    complete[j] = complete[ntri - 1]; //KH: complete ist eine "Flag-"Liste der fertigen Dreiecke
+                    complete[j] = complete[ntri - 1]; // complete is a flag array marking finished triangles
                     ntri--;
                     j--;
                     //System.out.println("KH: triangulate.Triangulate - breakpoint 3 - if inside");
@@ -376,12 +376,12 @@ public class triangulate {
 
         //System.out.println("Creating " + nv + " random points.");
 
-        // hier m�sste die eigene Punkteliste �bergeben werden
-        // man ben�tigt im productive mode nv nicht als Vorgabe. Ergibt sich aus points.length von selbst
+        // Custom point list can be passed here
+        // In production mode, nv is derived from points.length
 
         XYZ[] points = new XYZ[ nv + 3 ];
 
-        // hier werden die Punkte nur gefüllt, damit im debug mode was passiert
+        // Points are populated here for debug mode testing
 
         for (int i = 0; i < points.length; i++) {
             points[i] = new XYZ(i * 4.0, 400.0 * Math.random(), 0.0);
@@ -393,9 +393,9 @@ public class triangulate {
             triangles[i] = new ITRIANGLE();
         }
 
-        int ntri = Triangulate(nv, points, triangles);    // points und triangles sind arrays
-        // nv Anzahl der Vertex-Punkte
-        // ntri Anzahl der Dreiecke ??
+        int ntri = Triangulate(nv, points, triangles);    // points and triangles are arrays
+        // nv = number of vertex points
+        // ntri = number of triangles generated
 
         /*
             copy-paste the following output into free processing:

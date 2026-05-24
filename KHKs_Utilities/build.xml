@@ -1,0 +1,86 @@
+<!-- Ant build file for ImageJ plugins - Template by KHK -->
+<project name="KHKs_Utilities" default="build" basedir="."
+         xmlns:ivy="antlib:org.apache.ivy.ant">
+
+    <!-- IVY SETUP -->
+    <property name="ivy.jar.system" value="/usr/share/java/ivy.jar"/>
+    <property name="ivy.jar.user"   value="${user.home}/.ant/lib/ivy.jar"/>
+    <taskdef resource="org/apache/ivy/ant/antlib.xml"
+             uri="antlib:org.apache.ivy.ant">
+        <classpath>
+            <pathelement location="${ivy.jar.system}"/>
+            <pathelement location="${ivy.jar.user}"/>
+        </classpath>
+    </taskdef>
+
+    <!-- CONFIGURATION -->
+    <property name="plugin.name"    value="KHKs_Utilities"/>
+    <property name="plugin.version" value="1.0"/>
+    <property name="src.dir"        value="src"/>
+    <property name="build.dir"      value="build"/>
+    <property name="dist.dir"       value="dist"/>
+    <property name="imagej.jar"     value="../ij.jar"/>
+    <property name="lib.dir"        value="../external"/>
+
+    <!-- IVY DEPENDENCY RESOLUTION -->
+    <target name="resolve" description="Download dependencies with Ivy">
+        <mkdir dir="${lib.dir}"/>
+        <ivy:settings file="ivysettings.xml"/>
+        <ivy:retrieve pattern="${lib.dir}/[artifact]-[revision].[ext]"
+                      sync="false" type="jar,bundle"/>
+    </target>
+
+    <target name="check-libs">
+        <available file="${lib.dir}" type="dir" property="libs.exist"/>
+    </target>
+
+    <target name="warn-if-missing" depends="check-libs" unless="libs.exist">
+        <echo message="WARNING: Run 'ant resolve' first to download dependencies."/>
+    </target>
+
+    <!-- CLASSPATH -->
+    <path id="compile.classpath">
+        <pathelement location="${imagej.jar}"/>
+        <fileset dir="${lib.dir}" erroronmissingdir="false">
+            <include name="*.jar"/>
+        </fileset>
+    </path>
+
+    <!-- BUILD TARGETS -->
+    <target name="init" depends="warn-if-missing">
+        <mkdir dir="${build.dir}"/>
+        <mkdir dir="${dist.dir}"/>
+    </target>
+
+    <target name="compile" depends="init" description="Compile Java sources">
+        <javac srcdir="${src.dir}" destdir="${build.dir}"
+               classpathref="compile.classpath"
+               source="1.8" target="1.8" debug="on"
+               includeantruntime="false" encoding="utf-8">
+            <compilerarg value="-Xlint:deprecation"/>
+            <compilerarg value="-Xlint:unchecked"/>
+        </javac>
+    </target>
+
+    <target name="build" depends="compile" description="Create plugin JAR">
+        <copy todir="${build.dir}" failonerror="false">
+            <fileset dir="${src.dir}">
+                <exclude name="**/*.java"/>
+            </fileset>
+        </copy>
+        <jar destfile="${dist.dir}/${plugin.name}_.jar" basedir="${build.dir}">
+            <manifest>
+                <attribute name="Implementation-Title" value="${plugin.name}"/>
+                <attribute name="Implementation-Version" value="${plugin.version}"/>
+            </manifest>
+        </jar>
+        <echo message="Created: ${dist.dir}/${plugin.name}_.jar"/>
+    </target>
+
+    <target name="clean" description="Remove build artifacts">
+        <delete dir="${build.dir}"/>
+        <delete dir="${dist.dir}"/>
+    </target>
+
+    <target name="rebuild" depends="clean,build" description="Clean and rebuild"/>
+</project>

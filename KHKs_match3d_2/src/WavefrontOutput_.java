@@ -23,12 +23,10 @@ import ij.process.*;
 
 
 
-// todo: Müllcode vom ersten Versuch entfernen
-// todo: Punktearray sortieren
-// aus sortiertem Punktearray Triangulation machen
-// Sortierkriterium: x,y
-// erst nach Zeilen sortieren, dann innerhalb von Zeile nach Spalte
-// for n= 0 bis Ende von Liste, n ++
+// TODO: Clean up legacy code from initial implementation
+// TODO: Sort point array by x,y coordinates (first by row, then by column)
+// and create triangulation from sorted point array:
+// for n = 0 to end of list:
 //   1stPoint = n;
 //   2ndPoint = n+1;
 //   3rdPoint = n+2;
@@ -140,23 +138,23 @@ public class WavefrontOutput_ implements PlugInFilter {
 
         // System.out.println("Reading " + nv + " points.");
 
-        // hier m�sste die eigene Punkteliste �bergeben werden
-        // man ben�tigt im productive mode nv nicht als Vorgabe. Ergibt sich aus points.length von selbst
+        // The point list is passed here
+        // In production mode, nv is derived from points.length
 
         XYZ[] points = new XYZ[ nv + 3 ];
 
-        // an die Stelle der letzten drei Punkte wird das "Supertriangle" geschrieben
-        // belege ich hier nur vor, damit ich keine Fehlermeldung bekomme
+        // The last three points are reserved for the "supertriangle"
+        // Pre-allocated here to avoid null pointer errors
 
-        // System.out.println("Punkt 1");
+        // System.out.println("Point 1");
 
 
-        // hier werden die Punkte nur gef�llt, damit im debug mode was passiert
+        // Points are populated here for debug mode testing
 
         for (int i = 0; i < points.length - 3; i++) {
             // points[i] = new XYZ( i*4.0, 400.0 * Math.random(), 0.0 );
 
-            //hier Fehler - Array out of bounds pointslength ist um 3 l�nger als nv
+            // Note: Array boundary check - points.length is 3 larger than nv (for supertriangle)
 
             points[i] = new XYZ(validPoints[i].x, validPoints[i].y, validPoints[i].z);
             // System.out.println("i = " + i + " " +points[i].x);
@@ -170,15 +168,15 @@ public class WavefrontOutput_ implements PlugInFilter {
         points[nv + 1] = new XYZ(0.0, 0.0, 0.0);
         points[nv + 2] = new XYZ(0.0, 0.0, 0.0);
 
-        //// System.out.println("Punkt 2");
-        //// System.out.println("Punkt 3");
+        //// System.out.println("Point 2");
+        //// System.out.println("Point 3");
 
         ITRIANGLE[]  triangles  = new ITRIANGLE[ nv * 3 ];
 
         for (int i = 0; i < triangles.length; i++) {
             triangles[i] = new ITRIANGLE();
         }
-        // System.out.println("Punkt 4");
+        // System.out.println("Point 4");
         int ntri = triangulate.Triangulate(nv, points, triangles);    // points und triangles sind arrays
 
         /*
@@ -261,7 +259,7 @@ public class WavefrontOutput_ implements PlugInFilter {
                 valueX = k;
                 valueY = l;
 
-                if (valueZ > 0) {  //abfrage nach g�ltigem Punkt
+                if (valueZ > 0) {  // Check for valid point (non-zero z-value)
 
                     x = valueX;
                     y = valueY;

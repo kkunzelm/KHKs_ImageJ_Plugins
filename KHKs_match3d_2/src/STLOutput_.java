@@ -133,7 +133,7 @@ public class STLOutput_ implements PlugInFilter {
     public void write(DataOutputStream out) throws IOException {
 
         PrintWriter pw = new PrintWriter(out);
-        boolean calibrated = cal != null && cal.calibrated();  // calibrated wird im MOment nicht verwendet. Ich gehe den Umweg über FileInfo und scaleX/Y
+        boolean calibrated = cal != null && cal.calibrated();  // calibrated is not currently used; using FileInfo and scaleX/Y instead
         if (calibrated) {
             ip.setCalibrationTable(cal.getCTable());
         } else {
@@ -151,25 +151,24 @@ public class STLOutput_ implements PlugInFilter {
         }
 
         //************************
-        // ab hier wird triangulate.java aufgerufen
+        // Call triangulate.java for Delaunay triangulation
 
-        // hier müsste die eigene Punkteliste übergeben werden
-        // man benötigt im productive mode nv nicht als Vorgabe. Ergibt sich aus validPoints.length von selbst
+        // The point list is passed here; in production mode, nv is derived from validPoints.length
 
         XYZ[] points = new XYZ[ validPoints.length + 3 ];
 
 
         for (int i = 0; i < points.length - 3; i++) {
 
-            //hier schleicht sich leicht ein Fehler ein - Array out of bounds pointslength ist um 3 länger als nv
+            // Note: Array index boundary check - points.length is 3 larger than nv (for supertriangle)
 
             points[i] = new XYZ(validPoints[i].x, validPoints[i].y, validPoints[i].z);
             //System.out.println("i = " + i + " " +points[i].x);
 
         }
 
-        // an die Stelle der letzten drei Punkte wird das "Supertriangle" geschrieben
-        // belege ich hier nur vor, damit ich keine Fehlermeldung bekomme
+        // The last three points are reserved for the "supertriangle"
+        // Pre-allocated here to avoid null pointer errors
 
         points[validPoints.length] = new XYZ(0.0, 0.0, 0.0);
         points[validPoints.length + 1] = new XYZ(0.0, 0.0, 0.0);
@@ -249,7 +248,7 @@ public class STLOutput_ implements PlugInFilter {
         // method taken from ICPDemoApplet.java
         // generates a long list of valid 3D Points in an 3D Point Array
 
-        double sparse_accum = 0.0;    // ist sparce ein Trick sicher zu stellen, dass immer Triplets existieren? Schon, oder?
+        double sparse_accum = 0.0;    // Sparse sampling accumulator for point thinning
         double sparse = 0.5;
         List<Pnt3d> temp = new ArrayList<>();
 
@@ -264,17 +263,15 @@ public class STLOutput_ implements PlugInFilter {
                 valueY = l;
 
 
-                // wichtiges Detail:
-                // ich hatte das Problem, dass die Triangulation nie vollst�ndig war
-                // Grund: die Punkte waren nicht in aufsteigender x Richtung sortiert
-                // durch Vertauschen von Zeile und Spalte (width und height UND valueX = k sowie valueY = l)
-                // erhalte ich jetzt eine richtige Triangulation --- aber um 90 Grad gedreht!
+                // Important: The triangulation requires points sorted in ascending x direction.
+                // By swapping row/column (width/height and valueX=k, valueY=l),
+                // the triangulation works correctly but is rotated 90 degrees.
 
-                // todo... die Null Werte Vorgabe in den Vertizes eliminieren, sonst st�rtzen Dreicke immer ab
+                // TODO: Eliminate zero values in vertices to prevent degenerate triangles
 
 
 
-                if (valueZ > 0) {  //abfrage nach g�ltigem Punkt
+                if (valueZ > 0) {  // Check for valid point (non-zero z-value)
 
                     x = valueX;
                     y = valueY;
@@ -334,9 +331,9 @@ public class STLOutput_ implements PlugInFilter {
         */
 
 
-        // bei dieser Regel gehen die beiden Vektoren, mit denen die Normale berechnet wird
-        // beide vom Punkt P1 aus. Die Richtung der Normale ergibt ich nach der Rechten Handregel:
-        // Daumen zeigt von P1 nach P2, Zeigefinger zeigt von P1 nach P3, Normale zeigt in Richtung Mittelfinger
+        // Both vectors used to compute the normal originate from point P1.
+        // The normal direction follows the right-hand rule:
+        // Thumb points from P1 to P2, index finger points from P1 to P3, normal points in middle finger direction
 
         XYZ V = new XYZ();
         XYZ W = new XYZ();

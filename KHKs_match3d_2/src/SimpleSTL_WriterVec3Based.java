@@ -89,7 +89,7 @@ public class SimpleSTL_WriterVec3Based implements PlugInFilter {
     public void write(DataOutputStream out) throws IOException {
 
         PrintWriter pw = new PrintWriter(out);
-        boolean calibrated = cal != null && cal.calibrated();  // calibrated wird im MOment nicht verwendet. Ich gehe den Umweg über FileInfo und scaleX/Y
+        boolean calibrated = cal != null && cal.calibrated();  // calibrated is not currently used; using FileInfo and scaleX/Y instead
         if (calibrated) {
             ip.setCalibrationTable(cal.getCTable());
         } else {

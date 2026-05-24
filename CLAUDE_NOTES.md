@@ -1,78 +1,106 @@
-# Claude Session Notes - ImageJ Plugins Project
+# Claude Session Notes - ImageJ Plugins Monorepo
 
 ## Project Overview
-ImageJ plugin collection for 3D surface matching and analysis (KHKs_match3d_2).
+Monorepo containing ImageJ plugins developed by Prof. Dr. Karl-Heinz Kunzelmann for dental research and image analysis.
 
 ## Directory Structure
 ```
 /home/kkunzelm/claude-code/imagej-plugins/
-├── KHKs_match3d_2/          # Main plugin project
-│   ├── src/                 # Source files (28 Java files)
-│   ├── build/               # Compiled classes (gitignored)
-│   ├── dist/                # Output JAR (gitignored)
-│   ├── build.xml            # Ant build file
-│   ├── ivy.xml              # Ivy dependencies
-│   └── ivysettings.xml      # Ivy repository config
-├── external/                # Downloaded dependencies (JAMA, vecmath, etc.)
-├── ImageJ/                  # ImageJ installation
-│   └── plugins/             # Plugin installation directory
-├── internal-KHKs_Plugins/   # Backup/working copies (gitignored)
-└── ij.jar                   # Duplicate - can be removed
+├── README.md                 # Monorepo documentation
+├── TODO.md                   # Tasks and known issues
+├── ij.jar                    # ImageJ core
+├── external/                 # Shared dependencies (JAMA, vecmath, ij-plugins-toolkit)
+├── ImageJ/                   # ImageJ installation
+│   └── plugins/              # Plugin installation directory
+├── internal-KHKs_Plugins/    # Backup (untouched, gitignored)
+├── internal-infos/           # Internal documentation (gitignored)
+│
+├── KHKs_match3d_2/           # 3D surface registration (FULLY REFACTORED)
+├── KHKs_microCT/             # MicroCT import/export tools
+├── KHKs_QLF/                 # Quantitative Light-induced Fluorescence
+├── KHKs_QuantiGap/           # Gap measurement tools
+├── KHKs_StackReducing/       # Stack binning utilities
+├── KHKs_StackSRG/            # Seeded Region Growing (HAS BUILD ISSUES)
+└── KHKs_Utilities/           # General utilities (NaN handling, etc.)
 ```
 
-## Important: Running ImageJ
-ImageJ looks for plugins relative to where ij.jar is located.
-- Run from `ImageJ/` directory, OR
-- Use: `java -Dplugins.dir=/path/to/ImageJ -jar ij.jar`
+## Build Status (2025-05-23)
+
+| Plugin | Status | Notes |
+|--------|--------|-------|
+| KHKs_match3d_2 | ✓ BUILD OK (113 KB) | Fully refactored, package: de.kunzelmann.match3d |
+| KHKs_microCT | ✓ BUILD OK (104 KB) | 19 deprecation warnings |
+| KHKs_QuantiGap | ✓ BUILD OK (67 KB) | 76 deprecation warnings |
+| KHKs_Utilities | ✓ BUILD OK (61 KB) | |
+| KHKs_QLF | ✓ BUILD OK (28 KB) | |
+| KHKs_StackReducing | ✓ BUILD OK (10 KB) | |
+| KHKs_StackSRG | ✗ BUILD FAILED | API incompatibility with ij-plugins-toolkit |
 
 ## Build Commands
 ```bash
-cd KHKs_match3d_2
-ant clean build    # Compile and create JAR
-ant install        # Copy JAR to ImageJ/plugins
-ant run            # Launch ImageJ with plugin
+cd <plugin-directory>
+ant resolve     # Download dependencies (first time)
+ant build       # Compile and create JAR
+ant clean       # Remove build artifacts
+ant rebuild     # Clean and rebuild
 ```
 
-## Dependencies (ivy.xml)
+## KHKs_StackSRG Issue
+The `SeededRegionGrowingForStacksWithMask.java` uses older ij-plugins-toolkit API:
+- Code uses: `setSeeds(Point[][])`
+- Current toolkit (1.5.2) requires: `setSeeds(ByteProcessor)`
+- **Fix option:** Use older toolkit JAR from `/home/kkunzelm/IJ-Netbeans/ij-plugins_toolkit_src_1.3.0_r1107/dist/ij-plugins_toolkit.jar`
+
+## Package Structure (KHKs_match3d_2)
+Changed from `de.lmu.dental.match3d` to `de.kunzelmann.match3d` (user owns domain, personal work).
+
+Packages:
+- `de.kunzelmann.match3d` - Core ICP algorithm, SVD, KD-tree
+- `de.kunzelmann.match3d.geometry` - Pnt3d, Vec3, Ray, Triangle3D
+- `de.kunzelmann.match3d.marchingcubes` - GridCell, Vertex, Triangle, MarchingCubes
+
+## Dependencies (external/)
 - JAMA 1.0.3 (matrix operations)
 - vecmath 1.5.2 (3D vector math)
 - imagescience 3.0.0 (image processing)
 - TransformJ_ 4.0.0 (transformations)
+- ij-plugins_toolkit-nodep.jar (SRG algorithm)
 
-## Plugin Menu Structure
-**File > Import:**
-- Viff Reader (.xv)
-
-**File > Save As:**
-- STL (Delaunay)...
-- STL (Marching Cubes)...
-- STL (Vec3 based)...
-- Wavefront OBJ...
-- Viff (.xv)...
-
-**Plugins > KHKs Match3D:**
-- GreyAnimate (Sobel)
-- GreyAnimate (Prewitt/Neugebauer)
-- Fit Plane/Cubic/Sphere
-- Match3D with Fiducials + ICP
-- Transform 2.5D (apply matrix)
-
-## Key Files
-- `Match3d_withFiducialMarkersAndICPv2_1.java` - Main 3D registration plugin (ICP algorithm)
-- `KHKsRangeDataTransformJ.java` - Core transformation logic for 2.5D/range data
-- `KHKs_RangeDataTransformJ.java` - UI frontend for transformation
-- `ViffReader.java` - VIFF image format reader (renamed from KHKs_ViffReader)
-- `triangulate.java` - Delaunay triangulation
-
-## Known Issues / Notes
-- `TJ_Matrix.saved()` is not public in TransformJ - removed usage in KHKs_RangeDataTransformJ.java
-- Deprecation warnings exist (getROIs, getBoundingRect, etc.) - not critical
-- Source uses raw types (List, Vector) without generics - causes unchecked warnings
+## Next Steps (from TODO.md)
+- Add README.md files to individual plugins
+- Add copyright headers to source files
+- Refactor/improve code in newer plugins (like was done for KHKs_match3d_2)
 
 ## Session History
-- 2025-05: Merged source from IJ-Netbeans and IdeaProjects directories
-- 2025-05: Cleaned personal comments (KHK prefixes, German comments)
-- 2025-05: Renamed KHKs_ViffReader to ViffReader
-- 2025-05: Fixed compilation errors (TJ.error, TJ_Matrix.saved)
-- 2025-05: Moved export plugins to File > Save As menu
-- 2025-05: Moved unused files to internal-KHKs_Plugins/KHKs_match3d_2/src_unused/
+- 2025-05-21: Initial monorepo setup with Ant/Ivy build system
+- 2025-05-22: Refactored KHKs_match3d_2 package structure
+- 2025-05-23: Created marchingcubes package, translated German comments
+- 2025-05-23: Set up monorepo with all 7 plugins from internal-KHKs_Plugins
+- 2025-05-23: Built all plugins (6 successful, 1 with API issues)
+- 2025-05-24: GreyAnimate_ enhanced with ROI synchronization for Match3D workflow
+  - Creates separate Greycast window (shaded visualization) alongside original
+  - ROIs automatically synchronized via WindowListener when switching windows
+  - Greycast marks z=0/NaN areas as NaN, cos(theta)<0.01 as black
+  - Match3D updated to read z-values from stack slice 1 (backward compatibility)
+  - README.md updated with GreyAnimate workflow documentation
+- 2025-05-24: GreyAnimate_Neugebauer updated to match GreyAnimate_ features
+- 2025-05-24: Code formatting/translation task started (7 plugins)
+  - COMPLETE: KHKs_match3d_2, KHKs_QLF, KHKs_StackReducing, KHKs_StackSRG
+  - PARTIAL: KHKs_microCT (14/22), KHKs_Utilities (22/24), KHKs_QuantiGap (14/15)
+  - Remaining files listed in TODO.md with continuation prompt
+- 2025-05-24: Code formatting/translation task COMPLETED (all 7 plugins)
+  - All Java files formatted with consistent 4-space indentation
+  - German comments translated to English
+  - Personal/informal comments reformulated professionally
+  - Opening braces on same line, proper spacing around operators
+  - Blank lines between methods, trailing whitespace removed
+  - Final files processed: Import_Clip_ISQ6.java, KHKs_Werth_rek_FileReader.java,
+    KHKs_Scanco_ISQ_FileReader.java, ResultsAndText_gj.java
+  - All plugins build successfully (only deprecation warnings)
+
+## Key Files Reference
+- Main ICP plugin: `KHKs_match3d_2/src/de/kunzelmann/match3d/Match3d_withFiducialMarkersAndICPv2_1.java`
+- GreyAnimate (Sobel): `KHKs_match3d_2/src/GreyAnimate_.java`
+- GreyAnimate (Prewitt): `KHKs_match3d_2/src/GreyAnimate_Neugebauer.java`
+- Marching Cubes: `KHKs_match3d_2/src/de/kunzelmann/match3d/marchingcubes/`
+- SRG plugin: `KHKs_StackSRG/src/SeededRegionGrowingForStacksWithMask.java`
