@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package de.lmu.dental.match3d.geometry;
+package de.kunzelmann.match3d.geometry;
 
 /**
  * A ray in 3D space, defined by an origin point and a direction vector.

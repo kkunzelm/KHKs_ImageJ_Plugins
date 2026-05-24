@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package de.lmu.dental.match3d;
+package de.kunzelmann.match3d;
 
 import Jama.*;
 import ij.*;
@@ -225,6 +225,8 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
 
 
     public void run(String arg) {
+        System.out.println("=== DEBUG: Match3d_withFiducialMarkersAndICPv2_1.run() STARTED ===");
+        System.out.println("DEBUG: Class loaded from: " + this.getClass().getProtectionDomain().getCodeSource().getLocation());
 
         // check: is there an open image?
 
@@ -243,24 +245,51 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
             return;
         }
 
-        // make a list of image titles of all open images
-
-        for (int i = 0; i < wList.length; i++) {
-            ImagePlus imp = WindowManager.getImage(wList[i]);
-            if (imp != null) {
-                titles[i] = imp.getTitle();
-            } else {
-                titles[i] = "";
+        // Loop to allow multiple registrations without restarting the plugin
+        boolean continueLoop = true;
+        while (continueLoop) {
+            // Refresh list of open images (in case user opened/closed images)
+            wList = WindowManager.getIDList();
+            if (wList == null || wList.length < 2) {
+                IJ.error("At least two images are required");
+                return;
             }
-        }
+            titles = new String[wList.length];
 
-        // user interaction to get matching parameters
-        if (!showDialog()) {
-            return;
-        }
+            // make a list of image titles of all open images
+            for (int i = 0; i < wList.length; i++) {
+                ImagePlus imp = WindowManager.getImage(wList[i]);
+                if (imp != null) {
+                    titles[i] = imp.getTitle();
+                } else {
+                    titles[i] = "";
+                }
+            }
 
+            // user interaction to get matching parameters
+            if (!showDialog()) {
+                // User clicked Cancel - exit the loop
+                continueLoop = false;
+                continue;
+            }
 
+            // Run the registration
+            try {
+                doRegistration();
+            } catch (Exception e) {
+                IJ.error("Registration failed: " + e.getMessage());
+                e.printStackTrace();
+            }
 
+            System.out.println("=== Registration cycle completed. Dialog will reopen. ===");
+        } // end while loop
+    }
+
+    /**
+     * Performs the actual registration process.
+     * Extracted from run() to allow multiple runs without restarting the plugin.
+     */
+    private void doRegistration() {
         //***********************************************************
         // some tests to be sure everything is fine before we start
 
@@ -314,8 +343,10 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
         //
 
 
+        System.out.println("DEBUG: About to get landmarks from polygon ROIs...");
         landmarks1 = getCorrespondingPointListFromPolygonRoi(imp1, (PolygonRoi)imp1.getRoi());
         landmarks2 = getCorrespondingPointListFromPolygonRoi(imp2, (PolygonRoi)imp2.getRoi());
+        System.out.println("DEBUG: Landmarks obtained successfully");
 
         double[] centroidLandmarks1, centroidLandmarks2;
 
@@ -475,13 +506,17 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
         Point3d modelCorner0 = new Point3d(x0, y0, z0);
         Point3d modelCorner1 = new Point3d(x1, y1, z1);
 
+        System.out.println("DEBUG: Creating ICP algorithm instance...");
         ICPAlgorithm2014 icp = new ICPAlgorithm2014();
 
         // initialization of ICP algorithm
+        System.out.println("DEBUG: Initializing ICP...");
         icp.init(vectorArrayImg1, vectorArrayImg2, modelTree, modelCorner0, modelCorner1, rotMatrix, trans, refineParameters);
 
         // return value from ICP
+        System.out.println("DEBUG: Running ICP...");
         double[][] tMat = icp.runICP();
+        System.out.println("DEBUG: ICP completed successfully");
 
         // write matrix to file
         if (saveMatrixFileFlag == true) {
@@ -495,20 +530,11 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
         //applyGeneralForwardTransformation3D(imp2, impForwardTransformedImageICP, tMat);
 
         // apply transformation matrix
+        System.out.println("DEBUG: Applying transformation matrix...");
         ImagePlus impTransformedImageICP = makeTarget(imp1);
         impTransformedImageICP.setTitle("TransformedPostICP");
         applyGeneralTransformation3D(imp1, imp2, impTransformedImageICP, tMat);    //tMat = Transformationsmatrix
-
-
-        //********************************************
-        // Dieses Programm ist eine coole Implementierung
-        // Projection of irregular xyz-coordinates and their
-        // interpolation onto a regular grid.
-        //
-        //XYZ2DEM_ImporterHack hack0 = new XYZ2DEM_ImporterHack();
-        //hack0.khkDisplayXYZ(vectorListImg2);
-
-
+        System.out.println("=== DEBUG: doRegistration() COMPLETED ===");
     }
 
 
@@ -1279,6 +1305,16 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
         // Reusable matrix for target point (avoids object creation in loop)
         Matrix pointTarget = new Matrix(4, 1);
 
+        // DEBUG: Count valid vs NaN pixels and out-of-bounds mappings
+        int validPixels = 0;
+        int nanPixels = 0;
+        int outOfBoundsPixels = 0;
+
+        System.out.println("DEBUG: Image1 dimensions: " + w + " x " + h);
+        System.out.println("DEBUG: Image2 dimensions: " + w2 + " x " + h2);
+        System.out.println("DEBUG: Image1 scale: " + scalex + " x " + scaley);
+        System.out.println("DEBUG: Image2 scale: " + scale2x + " x " + scale2y);
+
         for (int v = 0; v < h; v++) {
             for (int u = 0; u < w; u++) {
                 // Set up target point in homogeneous coordinates
@@ -1309,17 +1345,37 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
                     if (x >= 0 && x < w2 && y >= 0 && y < h2) {
                         tempz = cubicProcessor.getInterpolatedPixel(x, y);
                     } else {
-                        tempz = 0;
+                        tempz = Double.NaN;  // Out of bounds -> NaN
                     }
                     break;
                 default:
-                    tempz = 0;
+                    tempz = Double.NaN;
                 }
 
                 float diff = (float)(pointInvTransformed.get(2, 0) - tempz);
                 ipTransformedImage.setf(u, v, diff);
+
+                // DEBUG: Track statistics
+                if (Float.isNaN(diff)) {
+                    nanPixels++;
+                } else {
+                    validPixels++;
+                }
+                double xMapped = pointInvTransformed.get(0, 0) / scale2x;
+                double yMapped = pointInvTransformed.get(1, 0) / scale2y;
+                if (xMapped < 0 || xMapped >= w2 || yMapped < 0 || yMapped >= h2) {
+                    outOfBoundsPixels++;
+                }
             }
         }
+
+        // DEBUG: Print statistics
+        System.out.println("DEBUG: Transformation statistics:");
+        System.out.println("  Valid pixels: " + validPixels);
+        System.out.println("  NaN pixels: " + nanPixels);
+        System.out.println("  Out-of-bounds mappings: " + outOfBoundsPixels);
+        System.out.println("  Total pixels: " + (w * h));
+
         // Could be refactored to separate method
         // update the rotated image
 
@@ -1334,6 +1390,8 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
         ipTransformedImage.setMinAndMax(min, max);
         differenceImage.updateAndDraw();
         differenceImage.show();
+        differenceImage.changes = false;  // Prevent "save changes?" dialog
+        System.out.println("DEBUG: Difference image '" + differenceImage.getTitle() + "' created and displayed");
         //System.out.println ("TransformationMatrix: "+ Arrays.deepToString(transformationMatrix));
     }
 
@@ -1355,11 +1413,11 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
         int x = (int) rint(pointInvTransformed.get(0, 0) / scalex);
         int y = (int) rint(pointInvTransformed.get(1, 0) / scaley);
 
-        // we have no meaningful data outside the image boundaries
+        // we have no meaningful data outside the image boundaries -> return NaN
         if (x >= 0 && x < w && y >= 0 && y < h) {
             interpolatedPixelValue = ip2.getf(x, y);
         } else {
-            interpolatedPixelValue = 0;
+            interpolatedPixelValue = Double.NaN;
         }
 
         return interpolatedPixelValue;
@@ -1385,11 +1443,11 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
         // bilinear is 1, bicubic would be 2
         ip.setInterpolationMethod(1);
 
-        // we have no meaningful data outside the image boundaries
+        // we have no meaningful data outside the image boundaries -> return NaN
         if (x >= 0 && x < w && y >= 0 && y < h) {
             interpolatedPixelValue =  ip.getInterpolatedValue(x, y);
         } else {
-            interpolatedPixelValue = 0;
+            interpolatedPixelValue = Double.NaN;
         }
 
         return interpolatedPixelValue;
@@ -1414,11 +1472,11 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
         // bilinear is 1, bicubic would be 2
         ip.setInterpolationMethod(2);
 
-        // we have no meaningful data outside the image boundaries
+        // we have no meaningful data outside the image boundaries -> return NaN
         if (x >= 0 && x < w && y >= 0 && y < h) {
             interpolatedPixelValue = ip.getInterpolatedValue(x, y);
         } else {
-            interpolatedPixelValue = 0;
+            interpolatedPixelValue = Double.NaN;
         }
 
         return interpolatedPixelValue;

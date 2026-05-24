@@ -59,9 +59,8 @@
     <property name="lib.dir"        value="../external"/>
 
     <!-- Optional: Path to your ImageJ/Fiji installation for 'install' and 'run' targets -->
-    <!-- Uncomment and set to your ImageJ plugins directory -->
-    <!-- <property name="imagej.plugins.dir" value="/path/to/ImageJ/plugins"/> -->
-    <!-- <property name="imagej.dir" value="/path/to/ImageJ"/> -->
+    <property name="imagej.plugins.dir" value="../ImageJ/plugins"/>
+    <property name="imagej.dir" value="../ImageJ"/>
 
 
     <!-- ============================================================
@@ -180,12 +179,24 @@
     <target name="rebuild" depends="clean,build" description="Clean and rebuild"/>
 
 
+    <!-- Runtime dependencies that must be copied to ImageJ plugins folder -->
+    <fileset id="runtime.deps" dir="${lib.dir}">
+        <include name="jama-*.jar"/>
+        <include name="vecmath-*.jar"/>
+        <include name="imagescience-*.jar"/>
+        <include name="TransformJ_-*.jar"/>
+    </fileset>
+
     <!-- Install to ImageJ plugins folder (requires imagej.plugins.dir to be set) -->
-    <target name="install" depends="build" description="Copy JAR to ImageJ plugins folder">
+    <target name="install" depends="build" description="Copy JAR and dependencies to ImageJ plugins folder">
         <fail unless="imagej.plugins.dir"
               message="Set imagej.plugins.dir in build.xml to use 'install' target"/>
         <copy file="${dist.dir}/${plugin.name}_.jar" todir="${imagej.plugins.dir}"/>
+        <copy todir="${imagej.plugins.dir}">
+            <fileset refid="runtime.deps"/>
+        </copy>
         <echo message="Installed to: ${imagej.plugins.dir}/${plugin.name}_.jar"/>
+        <echo message="Dependencies copied: jama, vecmath, imagescience, TransformJ"/>
     </target>
 
 
@@ -194,6 +205,9 @@
         <fail unless="imagej.dir"
               message="Set imagej.dir in build.xml to use 'run' target"/>
         <copy file="${dist.dir}/${plugin.name}_.jar" todir="${imagej.dir}/plugins"/>
+        <copy todir="${imagej.dir}/plugins">
+            <fileset refid="runtime.deps"/>
+        </copy>
         <java jar="${imagej.dir}/ij.jar" fork="true" dir="${imagej.dir}">
             <jvmarg value="-Xmx512m"/>
         </java>

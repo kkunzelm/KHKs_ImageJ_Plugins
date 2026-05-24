@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package de.lmu.dental.match3d.geometry;
+package de.kunzelmann.match3d.geometry;
 
 /**
  * Simple 3D point class with basic geometric operations.

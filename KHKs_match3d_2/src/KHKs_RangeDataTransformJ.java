@@ -148,7 +148,9 @@ public class KHKs_RangeDataTransformJ implements PlugInFilter, ActionListener, W
             final TJ_Matrix tjm = new TJ_Matrix();
             try {
                 tjm.load(fileField.getText());
-            } catch (Throwable x) { }
+            } catch (Throwable x) {
+                // Ignore load errors - user may be creating a new matrix
+            }
             tjm.run("");
             // Note: After saving a matrix in TJ_Matrix, use Browse to select the file
         }
@@ -181,14 +183,23 @@ public class KHKs_RangeDataTransformJ implements PlugInFilter, ActionListener, W
 
 }
 
+/**
+ * Internal class that loads the transformation matrix and applies it to range data.
+ */
 class modifiedTJAffine {
 
-    double[][] transformationMatrix = new double[4][4];
+    private double[][] transformationMatrix = new double[4][4];
 
+    /**
+     * Loads a transformation matrix from file and applies it to the image.
+     *
+     * @param imp the image to transform
+     * @param file path to the matrix file
+     * @param interpolationMethod interpolation scheme (0=nearest, 1=linear, 2=bicubic ImageJ, 3=bicubic Dougherty)
+     */
     void run(final ImagePlus imp, final String file, final int interpolationMethod) {
-
         try {
-            if (file == null || file.equals("")) {
+            if (file == null || file.isEmpty()) {
                 throw new IllegalArgumentException("Empty matrix file name");
             }
             final TJ_Matrix tjm = new TJ_Matrix();
@@ -197,18 +208,14 @@ class modifiedTJAffine {
 
             transformationMatrix = tfm.get();
             KHKsRangeDataTransformJ.applyT2sTransformationRangeData(imp, transformationMatrix, interpolationMethod);
-            System.out.println("Interpolation Method: " + interpolationMethod);
+            IJ.log("Transformation applied using interpolation method: " + interpolationMethod);
 
         } catch (OutOfMemoryError e) {
             IJ.error("Not enough memory for this operation");
-
         } catch (UnknownError e) {
             IJ.error("Could not create output image for some reason.\nPossibly there is not enough free memory");
-
         } catch (IllegalArgumentException e) {
             IJ.error(e.getMessage());
-
         }
     }
-
 }

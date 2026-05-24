@@ -4,8 +4,8 @@
  */
 
 import java.io.*;
-import de.lmu.dental.match3d.geometry.Triangle3D;
-import de.lmu.dental.match3d.geometry.Vec3;
+import de.kunzelmann.match3d.geometry.Triangle3D;
+import de.kunzelmann.match3d.geometry.Vec3;
 import ij.*;
 import ij.process.*;
 import ij.measure.*;

@@ -3,70 +3,74 @@
  * SPDX-License-Identifier: MIT
  */
 
-
-
-
-import ij.plugin.filter.PlugInFilter;
-import java.io.*;
 import ij.*;
 import ij.io.*;
+import ij.plugin.filter.PlugInFilter;
 import ij.process.*;
+
+import java.io.*;
 
 /**
  * VIFF (Khoros Visualization Image File Format) Writer for ImageJ.
  *
- * Writes 32-bit float images to VIFF format with 1024-byte header.
+ * <p>Writes 32-bit float images to VIFF format with a 1024-byte header.
  *
- * VIFF Header Structure (1024 bytes):
- *   Byte 0:     FileId (0xAB = Khoros file)
- *   Byte 1:     FileType (0x01 = VIFF)
- *   Byte 4:     MachineDep (0x02 = big-endian, 0x08 = little-endian)
- *   Byte 520-523: NumberOfRows
- *   Byte 524-527: NumberOfColumns
- *   Byte 540-543: XPixelSize (in meters)
- *   Byte 544-547: YPixelSize (in meters)
- *   Byte 564:    DataStorageType (0x05 = float)
+ * <h3>VIFF Header Structure (1024 bytes)</h3>
+ * <ul>
+ *   <li>Byte 0: FileId (0xAB = Khoros file, written as -43 in signed byte)</li>
+ *   <li>Byte 1: FileType (0x01 = VIFF)</li>
+ *   <li>Byte 4: MachineDep (0x02 = big-endian, 0x08 = little-endian)</li>
+ *   <li>Bytes 520-523: NumberOfRows (4 bytes, int)</li>
+ *   <li>Bytes 524-527: NumberOfColumns (4 bytes, int)</li>
+ *   <li>Bytes 544-547: XPixelSize in meters (4 bytes, float)</li>
+ *   <li>Bytes 548-551: YPixelSize in meters (4 bytes, float)</li>
+ *   <li>Byte 564: DataStorageType (0x05 = float)</li>
+ * </ul>
  *
- * Note: Java uses signed bytes (-128 to 127), so values >= 128 require
- * conversion to int for proper handling of unsigned byte range (0-255).
+ * <p>Note: Java uses signed bytes (-128 to 127), so the Khoros file ID 0xAB
+ * is written as -43 (the signed equivalent).
  */
-
-
 public class ViffWriter_ implements PlugInFilter {
 
-    static ImagePlus imp;
+    /** VIFF header size in bytes. */
+    private static final int HEADER_SIZE = 1024;
 
+    /** Khoros file identifier (0xAB as signed byte). */
+    private static final byte KHOROS_FILE_ID = (byte) 0xAB;
+
+    /** Buffer size for writing pixel data. */
+    private static final int BUFFER_SIZE = 8192;
+
+    private ImagePlus imp;
     private FileInfo fi;
     private String name;
     private String directory;
-
     private boolean showProgressBar = true;
 
+    @Override
     public int setup(String arg, ImagePlus imp) {
-
         return DOES_32;
     }
 
+    @Override
     public void run(ImageProcessor ip) {
         imp = WindowManager.getCurrentImage();
         fi = imp.getFileInfo();
-        //}
 
-        /** Save the image or stack as raw data using a save file
-        dialog. Returns false if the user selects cancel. */
-        // public boolean saveAsRaw() {
         String path = getPath("Raw", ".xv");
-        saveAsRaw(path);
-
-    }
-
-    private void showProgress(double progress) {
-        if (showProgressBar) {
-            IJ.showProgress(progress);
+        if (path != null) {
+            saveAsRaw(path);
         }
     }
 
-    String getPath(String type, String extension) {
+    /**
+     * Prompts user for save location and returns the path.
+     *
+     * @param type file type description
+     * @param extension file extension
+     * @return full path to save file, or null if canceled
+     */
+    private String getPath(String type, String extension) {
         name = imp.getTitle();
         SaveDialog sd = new SaveDialog("Save as " + type, name, extension);
         name = sd.getFileName();
@@ -75,221 +79,179 @@ public class ViffWriter_ implements PlugInFilter {
         }
         directory = sd.getDirectory();
         imp.startTiming();
-        String path = directory + name;
-        return path;
+        return directory + name;
     }
 
-    /** Save the image as raw data using the specified path. */
-    /** Save the image as raw data using the specified path. */
+    /**
+     * Saves the image as raw VIFF data to the specified path.
+     *
+     * @param path the file path to save to
+     * @return true if successful, false on error
+     */
     public boolean saveAsRaw(String path) {
         fi.nImages = 1;
         boolean signed16Bit = false;
         short[] pixels = null;
         int n = 0;
+
         try {
             signed16Bit = imp.getCalibration().isSigned16Bit();
             if (signed16Bit) {
-                pixels = (short[])imp.getProcessor().getPixels();
+                pixels = (short[]) imp.getProcessor().getPixels();
                 n = imp.getWidth() * imp.getHeight();
                 for (int i = 0; i < n; i++) {
-                    pixels[i] = (short)(pixels[i] - 32768);
+                    pixels[i] = (short) (pixels[i] - 32768);
                 }
             }
-            // BufferedOutputStream improves performance by buffering write operations
-            OutputStream out = new BufferedOutputStream(new FileOutputStream(path));
-            khWrite(out);
-            out.close();
+
+            try (OutputStream out = new BufferedOutputStream(new FileOutputStream(path))) {
+                writeViff(out);
+            }
         } catch (IOException e) {
-            //showErrorMessage(e);
+            IJ.error("ViffWriter", "Error writing file: " + e.getMessage());
             return false;
-        }
-        if (signed16Bit) {
-            for (int i = 0; i < n; i++) {
-                pixels[i] = (short)(pixels[i] + 32768);
+        } finally {
+            // Restore signed 16-bit pixels if modified
+            if (signed16Bit && pixels != null) {
+                for (int i = 0; i < n; i++) {
+                    pixels[i] = (short) (pixels[i] + 32768);
+                }
             }
         }
-        updateImp(fi, fi.RAW);
+
+        updateImp(fi, FileInfo.RAW);
         return true;
     }
 
+    /**
+     * Updates the ImagePlus with new file information after saving.
+     */
     private void updateImp(FileInfo fi, int fileFormat) {
         imp.changes = false;
         if (name != null) {
             fi.fileFormat = fileFormat;
             fi.fileName = name;
             fi.directory = directory;
-
             fi.description = null;
             imp.setTitle(name);
             imp.setFileInfo(fi);
         }
     }
 
-    void khWriteFloatImage(OutputStream out, float[] pixels)  throws IOException {
-        int bytesWritten = 0;
-        int size = fi.width * fi.height * 4;
-        int count = 8192;
-        byte[] buffer = new byte[count];
-        byte[] header = new byte[1024];
-        byte[] b = new byte[4];
-        int tmp;
-        boolean java2 = IJ.isJava2();
-
-        // Initialize and write VIFF header
-
-        for (int kh = 0; kh < 1024; kh++) {
-            header[kh] = (byte)0;
-        }
-
-        header[0] = -43;
-
-
-
-        /**
-           Convert a float to an array of bytes
-           */
-        // starting at decimal 520: NumberOfRows and NumberOfColumns (4 Bytes each)
-        floatToBytes(fi.height);
-
-        header[520] = b[0];
-        header[521] = b[1];
-        header[522] = b[2];
-        header[523] = b[3];
-
-        floatToBytes(fi.width);
-
-        header[524] = b[0];
-        header[525] = b[1];
-        header[526] = b[2];
-        header[527] = b[3];
-
-        // starting at decimal 544: xPixelSize 4 Bytes, then yPixelSize 4 Bytes
-        floatToBytes(fi.height);
-
-        header[520] = b[0];
-        header[521] = b[1];
-        header[522] = b[2];
-        header[523] = b[3];
-
-        floatToBytes(fi.width);
-
-        header[524] = b[0];
-        header[525] = b[1];
-        header[526] = b[2];
-        header[527] = b[3];
-
-
-        double pixelWidth = fi.pixelWidth / 1E6;
-        double pixelHeight = fi.pixelHeight / 1E6;
-
-        float pW = (float) pixelWidth;
-        float pH = (float) pixelHeight;
-
-        floatToBytes(pW);
-
-        header[544] = b[0];
-        header[545] = b[1];
-        header[546] = b[2];
-        header[547] = b[3];
-
-        floatToBytes(pH);
-
-        header[548] = b[0];
-        header[549] = b[1];
-        header[550] = b[2];
-        header[551] = b[3];
-
-        // fi.unit ="micrometer";
-
-
-        out.write(header, 0, 1024);
-
-        while (bytesWritten < size) {
-            if ((bytesWritten + count) > size) {
-                count = size - bytesWritten;
-            }
-            int j = bytesWritten / 4;
-            if (fi.intelByteOrder)
-                for (int i = 0; i < count; i += 4) {
-                    if (java2) {
-                        tmp = Float.floatToRawIntBits(pixels[j]);
-                    } else {
-                        tmp = Float.floatToIntBits(pixels[j]);
-                    }
-                    buffer[i]   = (byte)tmp;
-                    buffer[i + 1] = (byte)(tmp >> 8);
-                    buffer[i + 2] = (byte)(tmp >> 16);
-                    buffer[i + 3] = (byte)(tmp >> 24);
-                    j++;
-                } else
-                for (int i = 0; i < count; i += 4) {
-                    if (java2) {
-                        tmp = Float.floatToRawIntBits(pixels[j]);
-                    } else {
-                        tmp = Float.floatToIntBits(pixels[j]);
-                    }
-                    buffer[i]   = (byte)(tmp >> 24);
-                    buffer[i + 1] = (byte)(tmp >> 16);
-                    buffer[i + 2] = (byte)(tmp >> 8);
-                    buffer[i + 3] = (byte)tmp;
-                    j++;
-                }
-            out.write(buffer, 0, count);
-            bytesWritten += count;
-            showProgress((double)bytesWritten / size);
-        }
-    }
-    /** Writes the image to the specified OutputStream.
-    The OutputStream is not closed. The fi.pixels field
-    must contain the image data. If fi.nImages>1
-    then fi.pixels must be a 2D array, for example an
-    array of images returned by ImageStack.getImageArray()).
-    The fi.offset field is ignored. */
-    public void khWrite(OutputStream out) throws IOException {
+    /**
+     * Writes the image in VIFF format to the output stream.
+     *
+     * @param out the output stream (not closed by this method)
+     * @throws IOException if writing fails
+     */
+    public void writeViff(OutputStream out) throws IOException {
         if (fi.pixels == null) {
-            throw new IOException("ImageWriter: fi.pixels==null");
+            throw new IOException("ViffWriter: fi.pixels is null");
         }
         if (fi.nImages > 1 && !(fi.pixels instanceof Object[])) {
-            throw new IOException("ImageWriter: fi.pixels not a stack");
+            throw new IOException("ViffWriter: fi.pixels is not a stack");
         }
 
-        khWriteFloatImage(out, (float[])fi.pixels);
-
+        writeViffFloatImage(out, (float[]) fi.pixels);
     }
 
     /**
-    Convert an integer to an array of bytes
-    */
-    public byte[] intToBytes(int i) {
-        byte b[] = {(byte)(i >> 0), (byte)(i >> 8), (byte)(i >> 16), (byte)(i >> 24)};
-        return b;
-    }
+     * Writes a float image with VIFF header to the output stream.
+     */
+    private void writeViffFloatImage(OutputStream out, float[] pixels) throws IOException {
+        // Build and write header
+        byte[] header = buildViffHeader();
+        out.write(header);
 
-    /** Tools from the internet: not all are needed here:
-     *
-        Convert an array of bytes to an integer
-    */
-    public int bytesToInt(byte[] b) {
-        int i = ((b[0] & 0xff) << 0) + ((b[1] & 0xff) << 8) + ((b[2] & 0xff) << 16) + ((b[3] & 0xff) << 24);
-        return i;
+        // Write pixel data
+        writePixelData(out, pixels);
     }
 
     /**
-        Convert a float to an array of bytes
-    */
-    public byte[] floatToBytes(float f) {
-        int i = Float.floatToIntBits(f);
-        return intToBytes(i);
+     * Builds the 1024-byte VIFF header.
+     */
+    private byte[] buildViffHeader() {
+        byte[] header = new byte[HEADER_SIZE];
+
+        // File identifier
+        header[0] = KHOROS_FILE_ID;
+
+        // Number of rows (bytes 520-523)
+        writeIntToBytes(header, 520, fi.height);
+
+        // Number of columns (bytes 524-527)
+        writeIntToBytes(header, 524, fi.width);
+
+        // Pixel sizes in meters (ImageJ uses micrometers, convert to meters)
+        float pixelWidthMeters = (float) (fi.pixelWidth / 1E6);
+        float pixelHeightMeters = (float) (fi.pixelHeight / 1E6);
+
+        // X pixel size (bytes 544-547)
+        writeFloatToBytes(header, 544, pixelWidthMeters);
+
+        // Y pixel size (bytes 548-551)
+        writeFloatToBytes(header, 548, pixelHeightMeters);
+
+        return header;
     }
 
     /**
-        Convert an array of bytes to a float
-    */
-    public float bytesToFloat(byte[] b) {
-        int i = bytesToInt(b);
-        float f = Float.intBitsToFloat(i);
-        return f;
+     * Writes pixel data to the output stream with progress reporting.
+     */
+    private void writePixelData(OutputStream out, float[] pixels) throws IOException {
+        int totalBytes = fi.width * fi.height * 4;
+        byte[] buffer = new byte[BUFFER_SIZE];
+        int bytesWritten = 0;
+
+        while (bytesWritten < totalBytes) {
+            int count = Math.min(BUFFER_SIZE, totalBytes - bytesWritten);
+            int pixelIndex = bytesWritten / 4;
+
+            // Convert floats to bytes
+            for (int i = 0; i < count; i += 4) {
+                int bits = Float.floatToRawIntBits(pixels[pixelIndex++]);
+                if (fi.intelByteOrder) {
+                    // Little-endian
+                    buffer[i] = (byte) bits;
+                    buffer[i + 1] = (byte) (bits >> 8);
+                    buffer[i + 2] = (byte) (bits >> 16);
+                    buffer[i + 3] = (byte) (bits >> 24);
+                } else {
+                    // Big-endian
+                    buffer[i] = (byte) (bits >> 24);
+                    buffer[i + 1] = (byte) (bits >> 16);
+                    buffer[i + 2] = (byte) (bits >> 8);
+                    buffer[i + 3] = (byte) bits;
+                }
+            }
+
+            out.write(buffer, 0, count);
+            bytesWritten += count;
+            showProgress((double) bytesWritten / totalBytes);
+        }
     }
 
+    /**
+     * Writes an integer to a byte array at the specified offset (big-endian).
+     */
+    private void writeIntToBytes(byte[] array, int offset, int value) {
+        array[offset] = (byte) (value >> 24);
+        array[offset + 1] = (byte) (value >> 16);
+        array[offset + 2] = (byte) (value >> 8);
+        array[offset + 3] = (byte) value;
+    }
 
+    /**
+     * Writes a float to a byte array at the specified offset (big-endian).
+     */
+    private void writeFloatToBytes(byte[] array, int offset, float value) {
+        int bits = Float.floatToIntBits(value);
+        writeIntToBytes(array, offset, bits);
+    }
+
+    private void showProgress(double progress) {
+        if (showProgressBar) {
+            IJ.showProgress(progress);
+        }
+    }
 }

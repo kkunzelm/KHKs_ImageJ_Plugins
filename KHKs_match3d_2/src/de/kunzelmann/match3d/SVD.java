@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package de.lmu.dental.match3d;
+package de.kunzelmann.match3d;
 
 import Jama.Matrix;
 import Jama.SingularValueDecomposition;

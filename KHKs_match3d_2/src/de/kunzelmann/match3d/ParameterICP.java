@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package de.lmu.dental.match3d;
+package de.kunzelmann.match3d;
 
 /**
  * Configuration parameters for ICP (Iterative Closest Point) refinement.

@@ -12,11 +12,11 @@
 // Uses TransformJ's matrix format (4x4 affine transformation matrix).
 
 import Jama.Matrix;
-import de.lmu.dental.match3d.CubicFloatProcessor;
-import de.lmu.dental.match3d.Match3d_withFiducialMarkersAndICPv2_1;
-import de.lmu.dental.match3d.geometry.Ray;
-import de.lmu.dental.match3d.geometry.Triangle3D;
-import de.lmu.dental.match3d.geometry.Vec3;
+import de.kunzelmann.match3d.CubicFloatProcessor;
+import de.kunzelmann.match3d.Match3d_withFiducialMarkersAndICPv2_1;
+import de.kunzelmann.match3d.geometry.Ray;
+import de.kunzelmann.match3d.geometry.Triangle3D;
+import de.kunzelmann.match3d.geometry.Vec3;
 import ij.ImagePlus;
 import ij.gui.NewImage;
 import ij.io.FileInfo;
