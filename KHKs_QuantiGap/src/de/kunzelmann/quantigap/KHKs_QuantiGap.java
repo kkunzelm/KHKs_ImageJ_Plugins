@@ -31,8 +31,8 @@ public class KHKs_QuantiGap implements PlugInFilter, MouseListener, MouseMotionL
 
     ImagePlus img;
     ImageCanvas ic;
-    static Vector images = new Vector();
-    Vector list = new Vector();
+    static Vector<Integer> images = new Vector<>();
+    Vector<Roi> list = new Vector<>();
 
     // Number of points in polyline
     int np = 0;
@@ -70,7 +70,7 @@ public class KHKs_QuantiGap implements PlugInFilter, MouseListener, MouseMotionL
     }
 
     public void run(ImageProcessor ip) {
-        Integer id = new Integer(img.getID());
+        Integer id = Integer.valueOf(img.getID());
         if (images.contains(id)) {
             IJ.log("Already listening to this image");
             return;
@@ -88,10 +88,10 @@ public class KHKs_QuantiGap implements PlugInFilter, MouseListener, MouseMotionL
     /**
      * Adds a shape element with specified color and line width to the vector list.
      */
-    void addElement(Vector list, Shape shape, Color color, int lineWidth) {
+    void addElement(Vector<Roi> list, Shape shape, Color color, int lineWidth) {
         Roi roi = new ShapeRoi(shape);
-        roi.setInstanceColor(color);
-        roi.setLineWidth(lineWidth);
+        roi.setStrokeColor(color);
+        roi.setStrokeWidth(lineWidth);
         list.addElement(roi);
     }
 

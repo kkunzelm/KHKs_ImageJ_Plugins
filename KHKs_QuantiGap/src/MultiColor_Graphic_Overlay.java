@@ -13,7 +13,7 @@ public class MultiColor_Graphic_Overlay implements PlugIn {
 		if (IJ.versionLessThan("1.39f")) return;
 		ImagePlus img = IJ.getImage();
 		ImageCanvas ic = img.getCanvas();
-		Vector list = new Vector();
+		Vector<Roi> list = new Vector<>();
 
 		// display two red lines
 		GeneralPath path = new GeneralPath();
@@ -38,10 +38,10 @@ public class MultiColor_Graphic_Overlay implements PlugIn {
 		ic.repaint();
 	}
 
-	void addElement(Vector list, Shape shape, Color color, int lineWidth) {
+	void addElement(Vector<Roi> list, Shape shape, Color color, int lineWidth) {
 		Roi roi = new ShapeRoi(shape);
-		roi.setInstanceColor(color);
-		roi.setLineWidth(lineWidth);
+		roi.setStrokeColor(color);
+		roi.setStrokeWidth(lineWidth);
 		list.addElement(roi);
 	}
 

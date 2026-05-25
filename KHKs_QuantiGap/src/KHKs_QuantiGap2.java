@@ -66,8 +66,8 @@ import javax.swing.*;
             Integer id;
             ImageProcessor imgproc;
            
-            static Vector images = new Vector();
-            Vector list = new Vector();
+            static Vector<Integer> images = new Vector<>();
+            Vector<Roi> list = new Vector<>();
             
             int np = 0;                 // number of points which were clicked and should be used for evaluation
 
@@ -159,7 +159,7 @@ import javax.swing.*;
                 shortcuts.remove(81); //q
                 
                 imgproc = ip;
-		id = new Integer(imp.getID());
+		id = Integer.valueOf(imp.getID());
                 if (instance!=null && imp==instance.imp) {
 			//IJ.log("instance!=null: "+imp+"  "+instance.imp);
 			return;
@@ -188,11 +188,11 @@ import javax.swing.*;
 	}
 
         // adds a shape element with a color and a line width to the vector list
-	void addElement(Vector list, Shape shape, Color color, int lineWidth) {
+	void addElement(Vector<Roi> list, Shape shape, Color color, int lineWidth) {
 
 		Roi roi = new ShapeRoi(shape);
-		roi.setInstanceColor(color);
-		roi.setLineWidth(lineWidth);
+		roi.setStrokeColor(color);
+		roi.setStrokeWidth(lineWidth);
 		list.addElement(roi);
 	}
 
@@ -208,7 +208,7 @@ import javax.swing.*;
 
 	public void mousePressed(MouseEvent e) {
 
-            if ((e.getModifiers () & InputEvent.SHIFT_MASK) != 0){     // ALT together with the left mouse button deletes points which have to be corrected
+            if ((e.getModifiersEx() & InputEvent.SHIFT_DOWN_MASK) != 0){     // ALT together with the left mouse button deletes points which have to be corrected
                 if (np > 1){
                     np--;               // np should never be negative because of the Arrays used later, they can have no negative index
                     delete = true;      // I set this true when a point was deleted with the right mouse button

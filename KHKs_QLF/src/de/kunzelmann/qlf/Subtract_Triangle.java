@@ -30,7 +30,7 @@ import java.util.*;
 public class Subtract_Triangle implements PlugInFilter {
 
     static ImagePlus orgImg;
-    TreeMap quantilMap = new TreeMap();
+    TreeMap<Integer, Float> quantilMap = new TreeMap<>();
 
     public int setup(String arg, ImagePlus imp) {
         orgImg = imp;
@@ -252,7 +252,7 @@ public class Subtract_Triangle implements PlugInFilter {
             int[] yCoords = new int[length];
 
             int r = 0;
-            Stack stack = new Stack();
+            Stack<Point> stack = new Stack<>();
             for (int i = 0; i < length; i++) {
 
                 if ((i % 2) == 0) { // Even index
@@ -265,7 +265,7 @@ public class Subtract_Triangle implements PlugInFilter {
             }
             Point point;
             while (!stack.empty()) {
-                point = (Point) stack.pop();
+                point = stack.pop();
                 xCoords[r] = point.x;
                 yCoords[r] = point.y;
                 r++;

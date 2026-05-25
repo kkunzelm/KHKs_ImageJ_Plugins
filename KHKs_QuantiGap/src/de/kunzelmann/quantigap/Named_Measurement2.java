@@ -109,7 +109,7 @@ public class Named_Measurement2 implements PlugIn, ActionListener, Measurements 
         if (roi == null)
             return;
 
-        Rectangle r = roi.getBoundingRect();
+        Rectangle r = roi.getBounds();
         ImageProcessor ip = imp.getProcessor();
         String count = "" + Analyzer.getCounter();
         int x = r.x + r.width / 2 - ip.getStringWidth(count) / 2;
@@ -164,7 +164,7 @@ public class Named_Measurement2 implements PlugIn, ActionListener, Measurements 
 
         frame.getContentPane().add(panel);
         frame.pack();
-        frame.show();
+        frame.setVisible(true);
     }
 
     /**

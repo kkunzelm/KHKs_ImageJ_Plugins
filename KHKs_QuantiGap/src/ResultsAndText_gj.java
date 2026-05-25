@@ -54,12 +54,12 @@ public class ResultsAndText_gj implements PlugIn, Measurements {
 			int n=verbs.indexOf(verb);
 			if(n>1)action=verbs.charAt(n-2);
 		}
-		//IJ.write(""+action);
+		//IJ.log(""+action);
 		switch (action){
 			case 'c':{IJ.setColumnHeadings("");
 				break;}
 			case 'h':{IJ.setColumnHeadings(Analyzer.getResultsTable().getColumnHeadings());
-						IJ.write(" ");//headings dont appear unless a line is written
+						IJ.log(" ");//headings dont appear unless a line is written
 				break;}
 			case 'm':{new MeasurementsWriter().run("");
 				break;}
@@ -184,14 +184,14 @@ class ResultsList{
 		if((this.options & CLEAR)>0)IJ.setColumnHeadings("");
 		if((this.options & CLEAR_HEAD)>0)
 			IJ.setColumnHeadings(selectCols?getColumnHeadings(rt):rt.getColumnHeadings());
-		//IJ.write(""+this.options+","+n0+","+n1+","+n2+","+n3+rt+colIs);
+		//IJ.log(""+this.options+","+n0+","+n1+","+n2+","+n3+rt+colIs);
 		//IJ.showMessage("options:"+this.options);	
 		for (int i=n0;i<n1;i++){if(IJ.spaceBarDown())break;
-			IJ.write(selectCols?getRowAsString(rt,colIs,i):rt.getRowAsString(i));}
+			IJ.log(selectCols?getRowAsString(rt,colIs,i):rt.getRowAsString(i));}
 		if((this.options&FROMFIRST)==0 && n2<n3)
-			{IJ.write("...");
+			{IJ.log("...");
 			for (int i=n2;i<n3;i++){if(IJ.spaceBarDown())break;
-				IJ.write(selectCols?getRowAsString(rt,colIs,i):rt.getRowAsString(i));}}
+				IJ.log(selectCols?getRowAsString(rt,colIs,i):rt.getRowAsString(i));}}
 	}
 	boolean getListCols(StringTokenizer st,int nCols){
 		String headings=rt.getColumnHeadings();
@@ -235,7 +235,7 @@ class ResultsList{
 	}	
 	String getRowAsString(ResultsTable rt,int[]colIs,int r){String s=""+(r+1);
 		for (int i=0;i<colIs.length;i++)
-			if(dCols[i])s+="\t"+IJ.d2s(rt.getValue(colIs[i],r),Analyzer.precision);
+			if(dCols[i])s+="\t"+IJ.d2s(rt.getValueAsDouble(colIs[i],r),Analyzer.precision);
 		return s;
 	}
 	public boolean showDialog() {
@@ -277,7 +277,7 @@ class ResultsList{
 		int[] ints = new int[nInts];
 		for(int i=0; i<nInts; i++) {
 			try {ints[i] = Integer.parseInt(st.nextToken());}
-			catch (NumberFormatException e) {IJ.write(""+e); return null;}}
+			catch (NumberFormatException e) {IJ.log(""+e); return null;}}
 		return ints;
 	}
 }
@@ -351,7 +351,7 @@ class ResultsTable_Image{
 		array[array.length-1]=StringFloat.encode("*GJ*")[0];//last row hdr tag
 		array[array.length-2]=1;//version # 1
 		array[array.length-3]=nCHRows;
-		//IJ.write("ResultsTable image column hdrs written");
+		//IJ.log("ResultsTable image column hdrs written");
 		imp = new ImagePlus("ResultsTable_Image",ip);
 		imp.setProperty("headings",rt.getColumnHeadings());// not really used
 		imp.show();
@@ -393,10 +393,10 @@ class ResultsTable_Image{
 			rt.incrementCounter();
 			int yb = y * nCols;
 			for(int x=0;x<nCols;x++)if(array[yb +x]!=-808080)rt.setValue(x,y,array[yb +x]);}
-		IJ.write(rt.getColumnHeadings());
-		IJ.write(rt.getRowAsString(0));
-		IJ.write(rt.getRowAsString(rCount-1));
-		IJ.write("\nResultsTable "+nCols+"x"+rCount+" loaded.");
+		IJ.log(rt.getColumnHeadings());
+		IJ.log(rt.getRowAsString(0));
+		IJ.log(rt.getRowAsString(rCount-1));
+		IJ.log("\nResultsTable "+nCols+"x"+rCount+" loaded.");
 		return true;
 	}
 }
@@ -408,7 +408,7 @@ class StringFloat{
 		return f;
 	}
 	static float ch4ToFloat(char[]chs,int n){
-		//IJ.write("n:"+n+"\t"+chs.length);
+		//IJ.log("n:"+n+"\t"+chs.length);
 		int r=chs[n];
 		for(int i=1;i<4;i++){if(n+i>=chs.length)r<<=8;else r=(r<<8)+chs[n+i];}
 		return Float.intBitsToFloat(r);
@@ -425,9 +425,9 @@ class StringFloat{
 	static char[]floatToCh4(float f){
 		char[]chs=new char[4];
 		int n=Float.floatToIntBits(f);
-		//IJ.write(""+Integer.toHexString(n));
+		//IJ.log(""+Integer.toHexString(n));
 		for(int i=0;i<4;i++){chs[i]=(char) ((n>>8*(3-i))&0xff);
-			//IJ.write(""+chs[i]+"["+Integer.toHexString((n>>8*(3-i))&0xff) );
+			//IJ.log(""+chs[i]+"["+Integer.toHexString((n>>8*(3-i))&0xff) );
 			}		
 		return chs;
 	}
@@ -445,7 +445,7 @@ class GJx{
 	public static void writeAbout(String title, String readme) {writeAbout(title,readme,true);}
 	public static void writeAbout(String title, String readme, boolean clear) {
 		if (clear)IJ.setColumnHeadings("");
-		IJ.write(title+'\n'+readme);
+		IJ.log(title+'\n'+readme);
 	}
 }
     /** Adds a plugin based command to the end of a specified menu.
@@ -488,28 +488,28 @@ class InstallPluginsGJ {
 			for (int i=0; i<ps.length;i++){
 				int ret=Menus.uninstallPlugin(ps[i][1]);
 				if (ret==0)n++;
-				IJ.write(""+rets[-ret]+'\t'+ps[i][2]);}
-			IJ.write(""+n+"/"+ps.length+" commands unInstalled.\nRESTART IJ");
+				IJ.log(""+rets[-ret]+'\t'+ps[i][2]);}
+			IJ.log(""+n+"/"+ps.length+" commands unInstalled.\nRESTART IJ");
 			return;
 		}
 		ij=IJ.getInstance();
 		IJ.setColumnHeadings("return\tsh\tplugin			\tcommand GJ");
-		IJ.write("return       \tsh\tplugin			   \tcommand GJ\n");
-		IJ.write("\nInstall_GJ_Plugins");
+		IJ.log("return       \tsh\tplugin			   \tcommand GJ\n");
+		IJ.log("\nInstall_GJ_Plugins");
 		char p=Menus.PLUGINS_MENU;
 		int n=0;
 		for (int i=0; i<ps.length;i++){
 			int ret=Menus.installPlugin(ps[i][0],p,ps[i][1],ps[i][2],ij);
 			if (ret==0)n++;
-			IJ.write(""+rets[-ret]+'\t'+ps[i][2]+'\t'+ps[i][0]+'\t'+ps[i][1]);
+			IJ.log(""+rets[-ret]+'\t'+ps[i][2]+'\t'+ps[i][0]+'\t'+ps[i][1]);
 		}
-		IJ.write(""+n+"/"+ps.length+" commands installed.\n");
+		IJ.log(""+n+"/"+ps.length+" commands installed.\n");
 		String[]pr={
 		 "ResultsAndText_gj"
 		};
 		for (int i=0; i<pr.length;i++){
 			IJ.runPlugIn(pr[i],"concatReadme");
-			IJ.write("____________________________\n ");
+			IJ.log("____________________________\n ");
 		}	
 	}
 }

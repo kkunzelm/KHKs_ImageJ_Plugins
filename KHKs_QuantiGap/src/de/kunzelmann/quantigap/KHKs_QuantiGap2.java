@@ -61,8 +61,8 @@ public class KHKs_QuantiGap2 implements PlugInFilter, MouseListener, MouseMotion
     Integer id;
     ImageProcessor imgproc;
 
-    static Vector images = new Vector();
-    Vector list = new Vector();
+    static Vector<Integer> images = new Vector<>();
+    Vector<Roi> list = new Vector<>();
 
     // Number of points clicked for evaluation
     int np = 0;
@@ -132,7 +132,7 @@ public class KHKs_QuantiGap2 implements PlugInFilter, MouseListener, MouseMotion
         shortcuts.remove(81);  // q
 
         imgproc = ip;
-        id = new Integer(imp.getID());
+        id = Integer.valueOf(imp.getID());
 
         if (instance != null && imp == instance.imp) {
             return;
@@ -159,10 +159,10 @@ public class KHKs_QuantiGap2 implements PlugInFilter, MouseListener, MouseMotion
     /**
      * Adds a shape element with specified color and line width to the vector list.
      */
-    void addElement(Vector list, Shape shape, Color color, int lineWidth) {
+    void addElement(Vector<Roi> list, Shape shape, Color color, int lineWidth) {
         Roi roi = new ShapeRoi(shape);
-        roi.setInstanceColor(color);
-        roi.setLineWidth(lineWidth);
+        roi.setStrokeColor(color);
+        roi.setStrokeWidth(lineWidth);
         list.addElement(roi);
     }
 
@@ -176,7 +176,7 @@ public class KHKs_QuantiGap2 implements PlugInFilter, MouseListener, MouseMotion
 
     public void mousePressed(MouseEvent e) {
         // SHIFT + left mouse button deletes points that need correction
-        if ((e.getModifiers() & InputEvent.SHIFT_MASK) != 0) {
+        if ((e.getModifiersEx() & InputEvent.SHIFT_DOWN_MASK) != 0) {
             if (np > 1) {
                 np--;  // Ensure np never becomes negative (arrays cannot have negative indices)
                 delete = true;  // Flag indicating a point was deleted

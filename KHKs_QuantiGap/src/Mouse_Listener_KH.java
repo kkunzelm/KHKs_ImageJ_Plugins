@@ -22,8 +22,8 @@ import java.util.Vector;
 	public class Mouse_Listener_KH implements PlugInFilter, MouseListener, MouseMotionListener {
             ImagePlus img;
             ImageCanvas ic;
-            static Vector images = new Vector();
-            Vector list = new Vector();
+            static Vector<Integer> images = new Vector<>();
+            Vector<Roi> list = new Vector<>();
             // Vector lines = new Vector();
             int np = 0;                 // number of points in polyline
 
@@ -53,7 +53,7 @@ import java.util.Vector;
 	}
 
 	public void run(ImageProcessor ip) {
-		Integer id = new Integer(img.getID());
+		Integer id = Integer.valueOf(img.getID());
 		if (images.contains(id)) {
 			IJ.log("Already listening to this image");
 			return;
@@ -99,10 +99,10 @@ import java.util.Vector;
 
 
 
-	void addElement(Vector list, Shape shape, Color color, int lineWidth) {
+	void addElement(Vector<Roi> list, Shape shape, Color color, int lineWidth) {
 		Roi roi = new ShapeRoi(shape);
-		roi.setInstanceColor(color);
-		roi.setLineWidth(lineWidth);
+		roi.setStrokeColor(color);
+		roi.setStrokeWidth(lineWidth);
 		list.addElement(roi);
 	}
 
@@ -120,7 +120,7 @@ import java.util.Vector;
                 np++;
                 int offscreenX = ic.offScreenX(x1);
 		int offscreenY = ic.offScreenY(y2);
-		IJ.log("Mouse pressed: "+offscreenX+","+offscreenY+modifiers(e.getModifiers()));
+		IJ.log("Mouse pressed: "+offscreenX+","+offscreenY+modifiers(e.getModifiersEx()));
 		//IJ.log("Right button: "+((e.getModifiers()&Event.META_MASK)!=0));
 
                 if (e.getClickCount() == 2){
@@ -156,10 +156,10 @@ import java.util.Vector;
 	public static String modifiers(int flags) {
 		String s = " [ ";
 		if (flags == 0) return "";
-		if ((flags & Event.SHIFT_MASK) != 0) s += "Shift ";
-		if ((flags & Event.CTRL_MASK) != 0) s += "Control ";
-		if ((flags & Event.META_MASK) != 0) s += "Meta (right button) ";
-		if ((flags & Event.ALT_MASK) != 0) s += "Alt ";
+		if ((flags & InputEvent.SHIFT_DOWN_MASK) != 0) s += "Shift ";
+		if ((flags & InputEvent.CTRL_DOWN_MASK) != 0) s += "Control ";
+		if ((flags & InputEvent.META_DOWN_MASK) != 0) s += "Meta (right button) ";
+		if ((flags & InputEvent.ALT_DOWN_MASK) != 0) s += "Alt ";
 		s += "]";
 		if (s.equals(" [ ]"))
  			s = " [no modifiers]";

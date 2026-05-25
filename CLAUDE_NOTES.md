@@ -24,17 +24,19 @@ Monorepo containing ImageJ plugins developed by Prof. Dr. Karl-Heinz Kunzelmann 
 └── KHKs_Utilities/           # General utilities (NaN handling, etc.)
 ```
 
-## Build Status (2025-05-23)
+## Build Status (2025-05-25)
 
 | Plugin | Status | Notes |
 |--------|--------|-------|
-| KHKs_match3d_2 | ✓ BUILD OK (113 KB) | Fully refactored, package: de.kunzelmann.match3d |
-| KHKs_microCT | ✓ BUILD OK (104 KB) | 19 deprecation warnings |
-| KHKs_QuantiGap | ✓ BUILD OK (67 KB) | 76 deprecation warnings |
-| KHKs_Utilities | ✓ BUILD OK (61 KB) | |
-| KHKs_QLF | ✓ BUILD OK (28 KB) | |
-| KHKs_StackReducing | ✓ BUILD OK (10 KB) | |
+| KHKs_match3d_2 | ✓ BUILD OK (113 KB) | Fully refactored, no code deprecations |
+| KHKs_microCT | ✓ BUILD OK (104 KB) | No code deprecations (fixed) |
+| KHKs_QuantiGap | ✓ BUILD OK (67 KB) | 25 remaining warnings (setDisplayList deprecated) |
+| KHKs_Utilities | ✓ BUILD OK (61 KB) | No code deprecations (fixed) |
+| KHKs_QLF | ✓ BUILD OK (28 KB) | No code deprecations (fixed) |
+| KHKs_StackReducing | ✓ BUILD OK (10 KB) | No code deprecations |
 | KHKs_StackSRG | ✗ BUILD FAILED | API incompatibility with ij-plugins-toolkit |
+
+Note: All plugins show 4 "options" warnings about source/target 8 being deprecated (build config, not code).
 
 ## Build Commands
 ```bash
@@ -97,6 +99,13 @@ Packages:
   - Final files processed: Import_Clip_ISQ6.java, KHKs_Werth_rek_FileReader.java,
     KHKs_Scanco_ISQ_FileReader.java, ResultsAndText_gj.java
   - All plugins build successfully (only deprecation warnings)
+
+- 2025-05-25: Fixed deprecation warnings across all plugins
+  - KHKs_microCT: Fixed getBoundingRect() → getBounds(), getValue(int,int) → getValue(String,int), IJ.write() → IJ.log()
+  - KHKs_Utilities: Fixed drawPixels(), getBoundingRect(), Roi constructors, getValue(), IJ.write(), show() → setVisible(true)
+  - KHKs_QLF: Fixed new Integer/Float() → valueOf(), added TreeMap generics, added Stack generics
+  - KHKs_QuantiGap: Fixed Vector generics, Integer valueOf, setInstanceColor → setStrokeColor, setLineWidth → setStrokeWidth, getModifiers → getModifiersEx, SHIFT_MASK → SHIFT_DOWN_MASK, Event masks → InputEvent masks, PolygonRoi constructors, getBoundingRect, IJ.write, getValue
+  - Remaining in KHKs_QuantiGap: setDisplayList(Vector) deprecated - requires refactoring to use Overlay API (more significant change)
 
 ## Key Files Reference
 - Main ICP plugin: `KHKs_match3d_2/src/de/kunzelmann/match3d/Match3d_withFiducialMarkersAndICPv2_1.java`

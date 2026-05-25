@@ -74,7 +74,7 @@ public class Voxel_Counter implements PlugIn {
         if (roi == null)
             roiCount = volumeCount;
         else if (roi.getType() == Roi.RECTANGLE) {
-            Rectangle r = roi.getBoundingRect();
+            Rectangle r = roi.getBounds();
             roiCount = r.width * r.height * nslices;
         } else {
             IJ.run("Clear Results");
@@ -86,7 +86,7 @@ public class Voxel_Counter implements PlugIn {
             rt = Analyzer.getResultsTable();
             roiCount = 0;
             for (int i = 0; i < rt.getCounter(); i++)
-                roiCount += rt.getValue(ResultsTable.AREA, i);
+                roiCount += rt.getValue("Area", i);
         }
 
         IJ.run("Clear Results");
@@ -100,23 +100,23 @@ public class Voxel_Counter implements PlugIn {
         rt = Analyzer.getResultsTable();
         double sum = 0;
         for (int i = 0; i < rt.getCounter(); i++)
-            sum += rt.getValue(ResultsTable.AREA, i);
-        IJ.write("");
-        IJ.write("Thresholded voxels: " + (int) sum);
-        IJ.write("Average voxels per slice:  " + IJ.d2s(sum / nslices, 2));
-        IJ.write("Total ROI Voxels: " + roiCount);
-        IJ.write("Volume fraction:  " + IJ.d2s((sum * 100) / roiCount, 2) + "%");
-        IJ.write("Voxels in stack: " + volumeCount);
+            sum += rt.getValue("Area", i);
+        IJ.log("");
+        IJ.log("Thresholded voxels: " + (int) sum);
+        IJ.log("Average voxels per slice:  " + IJ.d2s(sum / nslices, 2));
+        IJ.log("Total ROI Voxels: " + roiCount);
+        IJ.log("Volume fraction:  " + IJ.d2s((sum * 100) / roiCount, 2) + "%");
+        IJ.log("Voxels in stack: " + volumeCount);
         if (cal.scaled()) {
             int digits = Analyzer.getPrecision();
             String units = cal.getUnits();
             double scale = pw * ph * pd;
-            IJ.write("");
-            IJ.write("Voxel size: " + IJ.d2s(cal.pixelWidth, digits) + "x" + IJ.d2s(cal.pixelHeight, digits) + "x" + IJ.d2s(cal.pixelDepth, digits) + " " + units);
-            IJ.write("Thresholded volume: " + IJ.d2s(sum * scale, digits) + " " + units + "^3");
-            IJ.write("Average volume per slice:  " + IJ.d2s(sum * scale / nslices, digits) + " " + cal.getUnits() + "^3");
-            IJ.write("Total ROI volume: " + IJ.d2s(roiCount * scale, digits) + " " + units + "^3");
-            IJ.write("Volume of stack: " + IJ.d2s(volumeCount * scale, digits) + " " + units + "^3");
+            IJ.log("");
+            IJ.log("Voxel size: " + IJ.d2s(cal.pixelWidth, digits) + "x" + IJ.d2s(cal.pixelHeight, digits) + "x" + IJ.d2s(cal.pixelDepth, digits) + " " + units);
+            IJ.log("Thresholded volume: " + IJ.d2s(sum * scale, digits) + " " + units + "^3");
+            IJ.log("Average volume per slice:  " + IJ.d2s(sum * scale / nslices, digits) + " " + cal.getUnits() + "^3");
+            IJ.log("Total ROI volume: " + IJ.d2s(roiCount * scale, digits) + " " + units + "^3");
+            IJ.log("Volume of stack: " + IJ.d2s(volumeCount * scale, digits) + " " + units + "^3");
         }
     }
 

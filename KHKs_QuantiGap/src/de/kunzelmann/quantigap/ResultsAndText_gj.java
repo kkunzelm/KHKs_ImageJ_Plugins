@@ -75,7 +75,7 @@ public class ResultsAndText_gj implements PlugIn, Measurements {
             }
             case 'h': {
                 IJ.setColumnHeadings(Analyzer.getResultsTable().getColumnHeadings());
-                IJ.write(" "); // Headings don't appear unless a line is written
+                IJ.log(" "); // Headings don't appear unless a line is written
                 break;
             }
             case 'm': {
@@ -300,15 +300,15 @@ class ResultsList {
             if (IJ.spaceBarDown()) {
                 break;
             }
-            IJ.write(selectCols ? getRowAsString(rt, colIs, i) : rt.getRowAsString(i));
+            IJ.log(selectCols ? getRowAsString(rt, colIs, i) : rt.getRowAsString(i));
         }
         if ((this.options & FROMFIRST) == 0 && n2 < n3) {
-            IJ.write("...");
+            IJ.log("...");
             for (int i = n2; i < n3; i++) {
                 if (IJ.spaceBarDown()) {
                     break;
                 }
-                IJ.write(selectCols ? getRowAsString(rt, colIs, i) : rt.getRowAsString(i));
+                IJ.log(selectCols ? getRowAsString(rt, colIs, i) : rt.getRowAsString(i));
             }
         }
     }
@@ -374,7 +374,7 @@ class ResultsList {
         String s = "" + (r + 1);
         for (int i = 0; i < colIs.length; i++) {
             if (dCols[i]) {
-                s += "\t" + IJ.d2s(rt.getValue(colIs[i], r), Analyzer.precision);
+                s += "\t" + IJ.d2s(rt.getValueAsDouble(colIs[i], r), Analyzer.precision);
             }
         }
         return s;
@@ -447,7 +447,7 @@ class ResultsList {
             try {
                 ints[i] = Integer.parseInt(st.nextToken());
             } catch (NumberFormatException e) {
-                IJ.write("" + e);
+                IJ.log("" + e);
                 return null;
             }
         }
@@ -626,10 +626,10 @@ class ResultsTable_Image {
                 }
             }
         }
-        IJ.write(rt.getColumnHeadings());
-        IJ.write(rt.getRowAsString(0));
-        IJ.write(rt.getRowAsString(rCount - 1));
-        IJ.write("\nResultsTable " + nCols + "x" + rCount + " loaded.");
+        IJ.log(rt.getColumnHeadings());
+        IJ.log(rt.getRowAsString(0));
+        IJ.log(rt.getRowAsString(rCount - 1));
+        IJ.log("\nResultsTable " + nCols + "x" + rCount + " loaded.");
         return true;
     }
 }
@@ -709,7 +709,7 @@ class GJx {
         if (clear) {
             IJ.setColumnHeadings("");
         }
-        IJ.write(title + '\n' + readme);
+        IJ.log(title + '\n' + readme);
     }
 }
 
@@ -757,15 +757,15 @@ class InstallPluginsGJ {
                 if (ret == 0) {
                     n++;
                 }
-                IJ.write("" + rets[-ret] + '\t' + ps[i][2]);
+                IJ.log("" + rets[-ret] + '\t' + ps[i][2]);
             }
-            IJ.write("" + n + "/" + ps.length + " commands unInstalled.\nRESTART IJ");
+            IJ.log("" + n + "/" + ps.length + " commands unInstalled.\nRESTART IJ");
             return;
         }
         ij = IJ.getInstance();
         IJ.setColumnHeadings("return\tsh\tplugin\t\t\tcommand GJ");
-        IJ.write("return       \tsh\tplugin\t\t\t   \tcommand GJ\n");
-        IJ.write("\nInstall_GJ_Plugins");
+        IJ.log("return       \tsh\tplugin\t\t\t   \tcommand GJ\n");
+        IJ.log("\nInstall_GJ_Plugins");
         char p = Menus.PLUGINS_MENU;
         int n = 0;
         for (int i = 0; i < ps.length; i++) {
@@ -773,13 +773,13 @@ class InstallPluginsGJ {
             if (ret == 0) {
                 n++;
             }
-            IJ.write("" + rets[-ret] + '\t' + ps[i][2] + '\t' + ps[i][0] + '\t' + ps[i][1]);
+            IJ.log("" + rets[-ret] + '\t' + ps[i][2] + '\t' + ps[i][0] + '\t' + ps[i][1]);
         }
-        IJ.write("" + n + "/" + ps.length + " commands installed.\n");
+        IJ.log("" + n + "/" + ps.length + " commands installed.\n");
         String[] pr = {"ResultsAndText_gj"};
         for (int i = 0; i < pr.length; i++) {
             IJ.runPlugIn(pr[i], "concatReadme");
-            IJ.write("____________________________\n ");
+            IJ.log("____________________________\n ");
         }
     }
 }

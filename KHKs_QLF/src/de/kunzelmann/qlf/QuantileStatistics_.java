@@ -62,7 +62,7 @@ public class QuantileStatistics_ implements PlugInFilter {
     ImagePlus orgImg;
     ImageStack imgSt;
     int stackSize;
-    TreeMap quantilMap = new TreeMap();
+    TreeMap<Integer, Float> quantilMap = new TreeMap<>();
 
     public int setup(String arg, ImagePlus imp) {
         orgImg = imp;
@@ -221,7 +221,7 @@ public class QuantileStatistics_ implements PlugInFilter {
         int q[] = {1, 2, 5, 10, 20, 25, 50, 75, 80, 90, 95, 98, 99};
 
         for (int j = 0; j < q.length; j++) {
-            quantilMap.put(new Integer(q[j]), new Integer(0));
+            quantilMap.put(Integer.valueOf(q[j]), Float.valueOf(0));
         }
 
         // Determine the quantiles as defined in the quantile map
@@ -240,7 +240,7 @@ public class QuantileStatistics_ implements PlugInFilter {
                 // oldValue was initialized with zero, now the content/value of the quantile pixel is assigned
                 oldValue = copyOfImagePixels[i];
             }
-            quantilMap.put(new Integer(q[j]), new Float(oldValue));
+            quantilMap.put(Integer.valueOf(q[j]), Float.valueOf(oldValue));
         }
 
         // Show statistics
@@ -255,7 +255,7 @@ public class QuantileStatistics_ implements PlugInFilter {
         textPanel.appendLine("stddevComp	" + stdDevComp);
 
         for (int a = 0; a < quantilMap.size(); a++) {
-            textPanel.appendLine("quant(" + q[a] + " %)	" + quantilMap.get(new Integer(q[a])));
+            textPanel.appendLine("quant(" + q[a] + " %)	" + quantilMap.get(Integer.valueOf(q[a])));
         }
         textPanel.appendLine("n_defined	" + (posp + negp + zero));
         textPanel.appendLine("n_def_pos	" + posp);

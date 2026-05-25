@@ -285,8 +285,8 @@ class MeasureStacks extends Dialog implements ActionListener, Runnable, WindowLi
             return true;
         }
 
-        Rectangle rect1 = roi1.getBoundingRect();
-        Rectangle rect2 = roi2.getBoundingRect();
+        Rectangle rect1 = roi1.getBounds();
+        Rectangle rect2 = roi2.getBounds();
         if (rect1.x != rect2.x) return true;
         if (rect1.y != rect2.y) return true;
         if (rect1.width != rect2.width) return true;
@@ -336,17 +336,17 @@ class MeasureStacks extends Dialog implements ActionListener, Runnable, WindowLi
                 int type2 = roi2.getType();
                 if (type1 == Roi.FREELINE) type1 = Roi.POLYLINE;
                 if (type2 == Roi.FREELINE) type2 = Roi.POLYLINE;
-                Rectangle rect1 = roi1.getBoundingRect();
-                Rectangle rect2 = roi2.getBoundingRect();
+                Rectangle rect1 = roi1.getBounds();
+                Rectangle rect2 = roi2.getBounds();
                 if ((type1 == Roi.RECTANGLE) | (type1 == Roi.OVAL)) {
                     int x = (int) Math.round(w1 * rect1.x + w2 * rect2.x);
                     int y = (int) Math.round(w1 * rect1.y + w2 * rect2.y);
                     int width = (int) Math.round(w1 * rect1.width + w2 * rect2.width);
                     int height = (int) Math.round(w1 * rect1.height + w2 * rect2.height);
                     if (type1 == Roi.OVAL) {
-                        result = new OvalRoi(x, y, width, height, imp);
+                        result = new OvalRoi(x, y, width, height);
                     } else {
-                        result = new Roi(x, y, width, height, imp);
+                        result = new Roi(x, y, width, height);
                     }
                     imp.setRoi(result);
                 } else if (type1 == Roi.LINE) {
@@ -356,7 +356,7 @@ class MeasureStacks extends Dialog implements ActionListener, Runnable, WindowLi
                     int oy1 = (int) Math.round(w1 * r1.y1 + w2 * r2.y1);
                     int ox2 = (int) Math.round(w1 * r1.x2 + w2 * r2.x2);
                     int oy2 = (int) Math.round(w1 * r1.y2 + w2 * r2.y2);
-                    Line rl = new Line(ox1, oy1, ox2, oy2, imp);
+                    Line rl = new Line(ox1, oy1, ox2, oy2);
                     // Strangely, this seems necessary
                     rl.x1 = ox1;
                     rl.y1 = oy1;
@@ -396,7 +396,7 @@ class MeasureStacks extends Dialog implements ActionListener, Runnable, WindowLi
                     int[] y = interpCoords(NPOLY, w1, w2, y1Interp, y2Interp);
                     int xLoc = locate(NPOLY, x);
                     int yLoc = locate(NPOLY, y);
-                    result = new PolygonRoi(x, y, x.length, imp, type1);
+                    result = new PolygonRoi(x, y, x.length, type1);
                     result.setLocation(xLoc, yLoc);
                     imp.setRoi(result);
                 }
@@ -558,16 +558,16 @@ class MeasureStacks extends Dialog implements ActionListener, Runnable, WindowLi
             double sum = 0;
             double total = 0;
 
-            IJ.write("");
+            IJ.log("");
             // Area measurements
             try {
                 cA = rt.getColumnIndex("Area");
                 if (cA != ResultsTable.COLUMN_NOT_FOUND) {
                     sum = 0;
                     for (int i = 0; i < rt.getCounter(); i++) {
-                        sum += rt.getValue(cA, i);
+                        sum += rt.getValueAsDouble(cA, i);
                     }
-                    IJ.write("Volume: " + IJ.d2s(sum * sliceSpacing, 3));
+                    IJ.log("Volume: " + IJ.d2s(sum * sliceSpacing, 3));
 
                     try {
                         if (sum > 0) {
@@ -575,9 +575,9 @@ class MeasureStacks extends Dialog implements ActionListener, Runnable, WindowLi
                             if (cM != ResultsTable.COLUMN_NOT_FOUND) {
                                 total = 0;
                                 for (int i = 0; i < rt.getCounter(); i++) {
-                                    total += rt.getValue(cM, i) * rt.getValue(cA, i);
+                                    total += rt.getValueAsDouble(cM, i) * rt.getValueAsDouble(cA, i);
                                 }
-                                IJ.write("Overall Volume Mean: " + IJ.d2s(total / sum, 3));
+                                IJ.log("Overall Volume Mean: " + IJ.d2s(total / sum, 3));
                             }
                         }
                     } catch (IllegalArgumentException ila_mean) {

@@ -37,10 +37,10 @@ public class ROI_Importer implements PlugIn {
 			y[i] = (int)Math.round(ip.getPixelValue(1, i));
 		}
 		
-		Roi roi = new PolygonRoi(x, y, height, null, Roi.FREEROI);
+		Roi roi = new PolygonRoi(x, y, height, Roi.FREEROI);
 		if (roi.getLength()/x.length>10)
-			roi = new PolygonRoi(x, y, height, null, Roi.POLYGON); // use "handles"
-		Rectangle r = roi.getBoundingRect();
+			roi = new PolygonRoi(x, y, height, Roi.POLYGON); // use "handles"
+		Rectangle r = roi.getBounds();
 		ImagePlus imp = WindowManager.getCurrentImage();
 		if (imp==null || imp.getWidth()<r.x+r.width || imp.getHeight()<r.y+r.height) {
 			new ImagePlus(tr.getName(), new ByteProcessor(Math.abs(r.x)+r.width+10, Math.abs(r.y)+r.height+10)).show();
