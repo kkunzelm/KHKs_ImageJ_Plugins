@@ -66,7 +66,7 @@ public class MaskStack {
 ---
 
 ### Step 2: Mask Operations (Geometric)
-**Status:** NOT STARTED
+**Status:** COMPLETED
 **File:** `src/de/kunzelmann/match3d/roi/MaskOperations.java`
 **Description:** Geometric selection using ImageJ's built-in ROI filling:
 ```java
@@ -90,7 +90,7 @@ public class MaskOperations {
 
 ---
 
-### Step 3: Z-Value Clipping
+### Step 3: Z-Value Clipping (includes strips from original Step 3)
 **Status:** NOT STARTED
 **File:** `src/de/kunzelmann/match3d/roi/ZClipping.java`
 **Description:** Modify mask based on Z-values:
@@ -230,6 +230,7 @@ Also:
 
 ```
 2025-05-25: Step 1 completed - MaskStack.java created and tested (builds OK)
+2025-05-25: Step 2 completed - MaskOperations.java with polygon, ellipse, strips, applyRoi
 ```
 
 ---
