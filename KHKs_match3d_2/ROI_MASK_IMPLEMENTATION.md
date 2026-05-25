@@ -90,8 +90,8 @@ public class MaskOperations {
 
 ---
 
-### Step 3: Z-Value Clipping (includes strips from original Step 3)
-**Status:** NOT STARTED
+### Step 3: Z-Value Clipping
+**Status:** COMPLETED
 **File:** `src/de/kunzelmann/match3d/roi/ZClipping.java`
 **Description:** Modify mask based on Z-values:
 ```java
@@ -231,6 +231,7 @@ Also:
 ```
 2025-05-25: Step 1 completed - MaskStack.java created and tested (builds OK)
 2025-05-25: Step 2 completed - MaskOperations.java with polygon, ellipse, strips, applyRoi
+2025-05-25: Step 3 completed - ZClipping.java with clipToZRange, clipToGradient, clipNaN
 ```
 
 ---
