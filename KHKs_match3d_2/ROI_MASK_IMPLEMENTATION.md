@@ -112,7 +112,7 @@ public class ZClipping {
 ---
 
 ### Step 4: Visualization Renderer
-**Status:** NOT STARTED
+**Status:** COMPLETED
 **File:** `src/de/kunzelmann/match3d/roi/MaskRenderer.java`
 **Description:** Create RGB visualization showing mask state:
 ```java
@@ -232,6 +232,7 @@ Also:
 2025-05-25: Step 1 completed - MaskStack.java created and tested (builds OK)
 2025-05-25: Step 2 completed - MaskOperations.java with polygon, ellipse, strips, applyRoi
 2025-05-25: Step 3 completed - ZClipping.java with clipToZRange, clipToGradient, clipNaN
+2025-05-25: Step 4 completed - MaskRenderer.java with SHOW_ALL/ROI_ONLY modes, red tint
 ```
 
 ---
