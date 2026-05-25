@@ -9,163 +9,229 @@ and continue with the next uncompleted step.
 
 ---
 
+## Architecture: Stack-Based Mask
+
+Instead of a custom boolean array, we use an ImageJ stack:
+
+```
+ImageStack (2 slices):
+├── Slice 1: Z-data (32-bit float, original height map)
+└── Slice 2: Mask (8-bit, 0=excluded, 255=selected)
+```
+
+**Why 8-bit mask with 0/255:**
+- 0 and 255 are standard ImageJ binary values
+- Works with `ip.fill(roi)` which uses current foreground value
+- Compatible with ImageJ's Process > Binary operations
+- `ip.invert()` swaps 0↔255 correctly
+
+**Key ImageJ Methods We Leverage:**
+- `ip.fill(Roi roi)` - fill ROI with current value
+- `ip.setValue(255)` / `ip.setValue(0)` - set fill value
+- `ip.invert()` - invert selection
+- `ip.set(x, y, value)` - set single pixel
+- `ip.get(x, y)` - read single pixel
+- `ImagePlus.setSlice(n)` - switch active slice
+
+---
+
 ## Implementation Steps
 
-### Step 1: RoiMask Core Class
+### Step 1: MaskStack Utility Class
 **Status:** NOT STARTED
-**File:** `src/de/kunzelmann/match3d/roi/RoiMask.java`
-**Description:** Create the core boolean mask data structure with:
-- Constructor(rows, cols)
-- isSelected(row, col), setSelected(row, col, value)
-- selectAll(), unselectAll(), invert()
-- isEmpty(), getSelectedCount()
-- Null mask optimization (null = all selected)
+**File:** `src/de/kunzelmann/match3d/roi/MaskStack.java`
+**Description:** Utility to create/manage mask stacks:
+```java
+public class MaskStack {
+    // Create new stack with mask slice (all selected)
+    public static ImagePlus createMaskStack(ImagePlus zDataImage)
+
+    // Add mask slice to existing image (if not already a stack)
+    public static void ensureMaskSlice(ImagePlus imp)
+
+    // Get Z-data processor (slice 1)
+    public static FloatProcessor getZProcessor(ImagePlus imp)
+
+    // Get mask processor (slice 2)
+    public static ByteProcessor getMaskProcessor(ImagePlus imp)
+
+    // Check if pixel is selected
+    public static boolean isSelected(ImagePlus imp, int x, int y)
+
+    // Count selected pixels
+    public static int getSelectedCount(ImagePlus imp)
+}
+```
 
 ---
 
-### Step 2: Geometric Selection - Polygon & Ellipse
+### Step 2: Mask Operations (Geometric)
 **Status:** NOT STARTED
-**File:** `src/de/kunzelmann/match3d/roi/RoiMaskOperations.java`
-**Description:** Static utility methods:
-- applyPolygon(mask, xPoints, yPoints, nPoints, select)
-- applyEllipse(mask, centerX, centerY, radiusX, radiusY, select)
-- applyImageJRoi(mask, Roi roi, select) - leverage ImageJ's contains()
-- Bounding box optimization for all operations
+**File:** `src/de/kunzelmann/match3d/roi/MaskOperations.java`
+**Description:** Geometric selection using ImageJ's built-in ROI filling:
+```java
+public class MaskOperations {
+    // Select/unselect all
+    public static void selectAll(ImagePlus imp)
+    public static void unselectAll(ImagePlus imp)
+    public static void invert(ImagePlus imp)
+
+    // Geometric operations (select=true fills with 255, false fills with 0)
+    public static void applyPolygon(ImagePlus imp, float[] xPts, float[] yPts, boolean select)
+    public static void applyEllipse(ImagePlus imp, float cx, float cy, float rx, float ry, boolean select)
+    public static void applyHorizontalStrip(ImagePlus imp, int rowMin, int rowMax, boolean select)
+    public static void applyVerticalStrip(ImagePlus imp, int colMin, int colMax, boolean select)
+
+    // Apply any ImageJ ROI
+    public static void applyRoi(ImagePlus imp, Roi roi, boolean select)
+}
+```
+**Implementation:** Use `getMaskProcessor()`, then `ip.setValue(select ? 255 : 0)`, then `ip.fill(roi)`
 
 ---
 
-### Step 3: Geometric Selection - Strips
-**Status:** NOT STARTED
-**File:** `src/de/kunzelmann/match3d/roi/RoiMaskOperations.java` (add to existing)
-**Description:** Add strip selection methods:
-- applyHorizontalStrip(mask, rowMin, rowMax, select)
-- applyVerticalStrip(mask, colMin, colMax, select)
-- Auto-swap if min > max
-
----
-
-### Step 4: Z-Value Clipping
+### Step 3: Z-Value Clipping
 **Status:** NOT STARTED
 **File:** `src/de/kunzelmann/match3d/roi/ZClipping.java`
-**Description:** Z-based mask operations:
-- clipToZRange(mask, FloatProcessor, zMin, zMax)
-- clipToGradient(mask, FloatProcessor, maxAngleDegrees, pixelSize)
-- Proper NaN handling
+**Description:** Modify mask based on Z-values:
+```java
+public class ZClipping {
+    // Unselect pixels outside Z range
+    public static void clipToZRange(ImagePlus imp, float zMin, float zMax)
+
+    // Unselect pixels where gradient exceeds threshold
+    public static void clipToGradient(ImagePlus imp, float maxAngleDegrees, float pixelSize)
+}
+```
+**Implementation:**
+- Get both processors (Z and mask)
+- Loop through pixels, check Z-value condition
+- Set mask pixel to 0 if condition fails
+- Skip NaN pixels in Z-data
 
 ---
 
-### Step 5: RGB Renderer
+### Step 4: Visualization Renderer
 **Status:** NOT STARTED
-**File:** `src/de/kunzelmann/match3d/roi/RoiMaskRenderer.java`
-**Description:** Visualization:
-- DisplayMode enum: SHOW_ALL, ROI_ONLY
-- createRGBImage(FloatProcessor, mask, mode, minZ, maxZ)
-- Red tint formula for unselected pixels
-- Black for NaN pixels
+**File:** `src/de/kunzelmann/match3d/roi/MaskRenderer.java`
+**Description:** Create RGB visualization showing mask state:
+```java
+public class MaskRenderer {
+    public enum DisplayMode { SHOW_ALL, ROI_ONLY }
+
+    // Create RGB image with mask visualization
+    public static ColorProcessor render(ImagePlus imp, DisplayMode mode,
+                                         float minZ, float maxZ)
+
+    // Update display (creates temp RGB, shows it)
+    public static void updateDisplay(ImagePlus imp, DisplayMode mode)
+}
+```
+**SHOW_ALL mode:**
+- Selected pixels: normal colormap
+- Unselected pixels: red tint (R*0.7+77, G*0.7, B*0.7)
+- NaN pixels: black
+
+**ROI_ONLY mode:**
+- Selected pixels: normal colormap
+- Unselected/NaN pixels: black
 
 ---
 
-### Step 6: Polygon I/O
-**Status:** NOT STARTED
-**File:** `src/de/kunzelmann/match3d/roi/PolygonIO.java`
-**Description:** File persistence:
-- savePolygon(path, xPoints, yPoints)
-- loadPolygon(path) returns float[][]
-- Simple text format: one "x y" per line
-
----
-
-### Step 7: Interactive Polygon Tool
-**Status:** NOT STARTED
-**File:** `src/de/kunzelmann/match3d/roi/InteractivePolygonTool.java`
-**Description:** Mouse-based polygon drawing:
-- MouseListener/MouseMotionListener/KeyListener
-- Left-click adds vertex, right-click/double-click closes
-- Backspace removes last vertex, Escape cancels
-- Rubber-band line visualization via Overlay
-- Callback interface for completion
-
----
-
-### Step 8: UI Dialogs
-**Status:** NOT STARTED
-**File:** `src/de/kunzelmann/match3d/roi/RoiMaskDialogs.java`
-**Description:** GenericDialog wrappers:
-- showEllipseDialog() - returns center/radii
-- showStripDialog() - returns min/max
-- showZRangeDialog() - returns zMin/zMax
-- showGradientDialog() - returns angle/pixelSize
-
----
-
-### Step 9: Main UI Controller
-**Status:** NOT STARTED
-**File:** `src/de/kunzelmann/match3d/roi/RoiMaskController.java`
-**Description:** Central controller that:
-- Holds current RoiMask instance
-- Connects UI actions to mask operations
-- Manages display mode toggle
-- Triggers re-rendering on changes
-
----
-
-### Step 10: Match3D Integration
-**Status:** NOT STARTED
-**Files:** Modify existing `Match3d_withFiducialMarkersAndICPv2_1.java`
-**Description:**
-- Add RoiMask field
-- Modify getCorrespondingPointListFromImageDataAsArray() to filter by mask
-- Add mask configuration to dialog
-- Use RoiMaskRenderer for output visualization
-
----
-
-### Step 11: Menu Integration & Plugin Entry
+### Step 5: UI and Menu Integration
 **Status:** NOT STARTED
 **Files:**
-- `src/de/kunzelmann/match3d/roi/RoiMask_Plugin.java` (new PlugIn)
-- `plugins.config` (menu entries)
-**Description:**
-- Create standalone plugin for ROI mask editing
-- Add menu entries under Plugins > Match3D > ROI Mask
-- Can be used independently or with Match3D
+- `src/de/kunzelmann/match3d/roi/MaskDialogs.java` (dialog helpers)
+- `src/de/kunzelmann/match3d/roi/RoiMask_Plugin.java` (main plugin)
+**Description:** User interface:
+```java
+public class MaskDialogs {
+    public static float[] showEllipseDialog()      // returns {cx, cy, rx, ry}
+    public static int[] showHStripDialog()         // returns {rowMin, rowMax}
+    public static int[] showVStripDialog()         // returns {colMin, colMax}
+    public static float[] showZRangeDialog(float currentMin, float currentMax)
+    public static float showGradientDialog()       // returns maxAngle
+}
+
+public class RoiMask_Plugin implements PlugIn {
+    // Main entry point, shows control panel or processes commands
+    public void run(String arg)
+}
+```
+**Menu entries** (in plugins.config):
+```
+Plugins>Match3D>ROI Mask, "Select All", RoiMask_Plugin("selectAll")
+Plugins>Match3D>ROI Mask, "Unselect All", RoiMask_Plugin("unselectAll")
+Plugins>Match3D>ROI Mask, "Invert", RoiMask_Plugin("invert")
+Plugins>Match3D>ROI Mask, "Select Polygon", RoiMask_Plugin("selectPolygon")
+... etc
+```
 
 ---
 
-### Step 12: Testing & Documentation
+### Step 6: Match3D Integration
 **Status:** NOT STARTED
-**Description:**
-- Test each operation with sample images
-- Test edge cases (empty mask, all selected, NaN regions)
-- Add usage documentation to README
+**File:** Modify `Match3d_withFiducialMarkersAndICPv2_1.java`
+**Description:** Use mask in registration:
+```java
+// In getCorrespondingPointListFromImageDataAsArray():
+// OLD:
+if (z != 0 && !Float.isNaN(z)) { include point }
+
+// NEW:
+ByteProcessor mask = MaskStack.getMaskProcessor(imp);
+if (z != 0 && !Float.isNaN(z) && mask.get(col, row) > 0) { include point }
+```
+Also:
+- Add checkbox in dialog: "Use ROI mask"
+- Detect if image has mask slice
+- Show selected point count in dialog
+
+---
+
+## Optional Enhancements (Later)
+
+### Enhancement A: Polygon File I/O
+- Save polygon vertices to text file
+- Load polygon from file
+- Simple format: "x y" per line
+
+### Enhancement B: Interactive Polygon Drawing
+- Custom tool for drawing polygon on mask
+- Or use ImageJ's polygon tool + "Apply to Mask" button
+
+### Enhancement C: Commit Selection
+- Set Z-values to NaN for unselected pixels
+- Remove mask slice after commit
+- Destructive operation with warning
 
 ---
 
 ## Design Notes
 
 ### Coordinate Convention
-- Use (row, col) internally in RoiMask (row-major layout)
-- Convert to ImageJ (x=col, y=row) at API boundaries
-- Index formula: `index = row * cols + col`
+- ImageJ uses (x, y) where x=column, y=row
+- Pixel access: `ip.get(x, y)` = `ip.get(col, row)`
+- Consistent with ImageJ throughout
 
-### Null Mask Optimization
-- `mask == null` means "all pixels selected"
-- First call to setSelected(false) allocates array
-- Saves memory for common "select all" case
+### NaN Handling
+- Z-data uses NaN for invalid/missing data
+- Mask uses 0/255 (not NaN)
+- NaN pixels in Z-data should be rendered as black regardless of mask
 
-### Memory Estimate
-- 4000x4000 image: 16M booleans = 16MB
-- Alternative: BitSet = 2MB (implement if needed)
+### Existing Stack Compatibility
+- GreyAnimate_ creates 2-slice stacks (Z + Greycast)
+- This system would create 2-slice stacks (Z + Mask)
+- Could potentially support 3-slice (Z + Greycast + Mask) if needed
 
 ---
 
 ## Completed Steps Log
-(Add entries here as steps are completed)
 
 ```
+(Add entries here as steps are completed)
 Example:
-2025-05-25: Step 1 completed - RoiMask.java created and tested
-2025-05-26: Step 2 completed - Polygon/Ellipse operations working
+2025-05-25: Step 1 completed - MaskStack.java created
 ```
 
 ---
