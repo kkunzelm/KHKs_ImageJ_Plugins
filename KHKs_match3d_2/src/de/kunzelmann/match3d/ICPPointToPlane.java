@@ -9,6 +9,8 @@ import javax.vecmath.*;
 import ij.ImagePlus;
 import ij.process.ImageProcessor;
 
+import static de.kunzelmann.match3d.RotationRepresentation.QUATERNION;
+
 /**
  * Point-to-Plane ICP algorithm for 3D point cloud registration.
  *
@@ -56,6 +58,12 @@ public class ICPPointToPlane {
     private double beta;   // rotation around Y
     private double gamma;  // rotation around X
     private double tx, ty, tz;  // translation
+
+    // Quaternion representation (used when rotationRepresentation == QUATERNION)
+    private Quat4d quaternion;
+
+    // Rotation representation mode
+    private RotationRepresentation rotationRepresentation = RotationRepresentation.EULER_ANGLES;
 
     // Point arrays
     private Point3d[] modelPoints;
@@ -121,12 +129,21 @@ public class ICPPointToPlane {
         this.modelCorner0 = corner0;
         this.modelCorner1 = corner1;
         this.parameters = params;
+        this.rotationRepresentation = params.getRotationRepresentation();
 
         // Extract Euler angles from initial rotation matrix
         extractEulerAnglesZYX(initialRotation);
         this.tx = initialTranslation.x;
         this.ty = initialTranslation.y;
         this.tz = initialTranslation.z;
+
+        // Initialize quaternion from rotation matrix if using quaternion mode
+        if (rotationRepresentation == QUATERNION) {
+            this.quaternion = matrixToQuaternion(initialRotation);
+            System.out.println("Point-to-Plane ICP: Using QUATERNION rotation representation (exact composition)");
+        } else {
+            System.out.println("Point-to-Plane ICP: Using EULER ANGLES rotation representation (approximation)");
+        }
 
         // Initialize working arrays
         this.workPoints = new Point3d[dataPts.length];
@@ -270,11 +287,24 @@ public class ICPPointToPlane {
     }
 
     /**
-     * Builds the rotation matrix from current Euler angles.
+     * Builds the rotation matrix from current state.
+     * Uses quaternion if in quaternion mode, otherwise builds from Euler angles.
+     *
+     * <p>For Euler angles: R = Rz(α) · Ry(β) · Rx(γ)
+     */
+    private Matrix3d buildRotationMatrix() {
+        if (rotationRepresentation == QUATERNION && quaternion != null) {
+            return quaternionToMatrix(quaternion);
+        }
+        return buildRotationMatrixFromEuler();
+    }
+
+    /**
+     * Builds the rotation matrix from Euler angles (ZYX convention).
      *
      * <p>R = Rz(α) · Ry(β) · Rx(γ)
      */
-    private Matrix3d buildRotationMatrix() {
+    private Matrix3d buildRotationMatrixFromEuler() {
         double ca = Math.cos(alpha), sa = Math.sin(alpha);
         double cb = Math.cos(beta), sb = Math.sin(beta);
         double cg = Math.cos(gamma), sg = Math.sin(gamma);
@@ -293,6 +323,144 @@ public class ICPPointToPlane {
         R.m22 = cb * cg;
 
         return R;
+    }
+
+    /**
+     * Converts a rotation matrix to a unit quaternion.
+     *
+     * <p>Uses Shepperd's method for numerical stability.
+     *
+     * @param R the rotation matrix
+     * @return unit quaternion (x, y, z, w) where w is the scalar part
+     */
+    private Quat4d matrixToQuaternion(Matrix3d R) {
+        Quat4d q = new Quat4d();
+
+        double trace = R.m00 + R.m11 + R.m22;
+
+        if (trace > 0) {
+            double s = 0.5 / Math.sqrt(trace + 1.0);
+            q.w = 0.25 / s;
+            q.x = (R.m21 - R.m12) * s;
+            q.y = (R.m02 - R.m20) * s;
+            q.z = (R.m10 - R.m01) * s;
+        } else if (R.m00 > R.m11 && R.m00 > R.m22) {
+            double s = 2.0 * Math.sqrt(1.0 + R.m00 - R.m11 - R.m22);
+            q.w = (R.m21 - R.m12) / s;
+            q.x = 0.25 * s;
+            q.y = (R.m01 + R.m10) / s;
+            q.z = (R.m02 + R.m20) / s;
+        } else if (R.m11 > R.m22) {
+            double s = 2.0 * Math.sqrt(1.0 + R.m11 - R.m00 - R.m22);
+            q.w = (R.m02 - R.m20) / s;
+            q.x = (R.m01 + R.m10) / s;
+            q.y = 0.25 * s;
+            q.z = (R.m12 + R.m21) / s;
+        } else {
+            double s = 2.0 * Math.sqrt(1.0 + R.m22 - R.m00 - R.m11);
+            q.w = (R.m10 - R.m01) / s;
+            q.x = (R.m02 + R.m20) / s;
+            q.y = (R.m12 + R.m21) / s;
+            q.z = 0.25 * s;
+        }
+
+        q.normalize();
+        return q;
+    }
+
+    /**
+     * Converts a unit quaternion to a rotation matrix.
+     *
+     * @param q unit quaternion (x, y, z, w) where w is the scalar part
+     * @return 3x3 rotation matrix
+     */
+    private Matrix3d quaternionToMatrix(Quat4d q) {
+        Matrix3d R = new Matrix3d();
+
+        double xx = q.x * q.x;
+        double xy = q.x * q.y;
+        double xz = q.x * q.z;
+        double xw = q.x * q.w;
+        double yy = q.y * q.y;
+        double yz = q.y * q.z;
+        double yw = q.y * q.w;
+        double zz = q.z * q.z;
+        double zw = q.z * q.w;
+
+        R.m00 = 1 - 2 * (yy + zz);
+        R.m01 = 2 * (xy - zw);
+        R.m02 = 2 * (xz + yw);
+
+        R.m10 = 2 * (xy + zw);
+        R.m11 = 1 - 2 * (xx + zz);
+        R.m12 = 2 * (yz - xw);
+
+        R.m20 = 2 * (xz - yw);
+        R.m21 = 2 * (yz + xw);
+        R.m22 = 1 - 2 * (xx + yy);
+
+        return R;
+    }
+
+    /**
+     * Creates an incremental rotation quaternion from axis-angle representation.
+     *
+     * <p>The delta vector [δrx, δry, δrz] represents small rotations around
+     * the X, Y, Z axes respectively. This is converted to an axis-angle
+     * representation and then to a quaternion.
+     *
+     * @param delta rotation increments [δrx, δry, δrz] in radians
+     * @return incremental rotation as unit quaternion
+     */
+    private Quat4d axisAngleToQuaternion(double[] delta) {
+        double rx = delta[0];
+        double ry = delta[1];
+        double rz = delta[2];
+
+        double angle = Math.sqrt(rx * rx + ry * ry + rz * rz);
+
+        Quat4d q = new Quat4d();
+        if (angle < 1e-10) {
+            // Near-zero rotation: use identity quaternion
+            q.set(0, 0, 0, 1);
+        } else {
+            double halfAngle = angle / 2.0;
+            double sinHalf = Math.sin(halfAngle);
+            double cosHalf = Math.cos(halfAngle);
+
+            // Normalize axis and scale by sin(angle/2)
+            double scale = sinHalf / angle;
+            q.x = rx * scale;
+            q.y = ry * scale;
+            q.z = rz * scale;
+            q.w = cosHalf;
+        }
+
+        q.normalize();
+        return q;
+    }
+
+    /**
+     * Composes two quaternion rotations: result = q1 * q2.
+     *
+     * <p>This represents applying q2 first, then q1 (rotation composition order).
+     * For world-frame rotations applied to already-transformed points, use
+     * q_new = q_delta * q_current.
+     *
+     * @param q1 first quaternion (applied second)
+     * @param q2 second quaternion (applied first)
+     * @return composed quaternion q1 * q2
+     */
+    private Quat4d multiplyQuaternions(Quat4d q1, Quat4d q2) {
+        Quat4d result = new Quat4d();
+
+        result.w = q1.w * q2.w - q1.x * q2.x - q1.y * q2.y - q1.z * q2.z;
+        result.x = q1.w * q2.x + q1.x * q2.w + q1.y * q2.z - q1.z * q2.y;
+        result.y = q1.w * q2.y - q1.x * q2.z + q1.y * q2.w + q1.z * q2.x;
+        result.z = q1.w * q2.z + q1.x * q2.y - q1.y * q2.x + q1.z * q2.w;
+
+        result.normalize();
+        return result;
     }
 
     /**
@@ -349,15 +517,32 @@ public class ICPPointToPlane {
 
             // 5. Update transformation parameters
             // delta[0] = rotation around X (gamma), delta[1] = around Y (beta), delta[2] = around Z (alpha)
-            gamma += delta[0];  // Rotation around X-axis
-            beta += delta[1];   // Rotation around Y-axis
-            alpha += delta[2];  // Rotation around Z-axis
+            if (rotationRepresentation == QUATERNION) {
+                // Quaternion mode: proper rotation composition
+                // Create incremental rotation quaternion from delta angles
+                double[] rotationDelta = {delta[0], delta[1], delta[2]};
+                Quat4d deltaQ = axisAngleToQuaternion(rotationDelta);
+
+                // Compose: q_new = q_delta * q_current (world-frame rotation)
+                quaternion = multiplyQuaternions(deltaQ, quaternion);
+
+                // Also update Euler angles for output/debugging
+                R = quaternionToMatrix(quaternion);
+                extractEulerAnglesZYX(R);
+            } else {
+                // Euler angle mode: direct angle addition (approximation)
+                gamma += delta[0];  // Rotation around X-axis
+                beta += delta[1];   // Rotation around Y-axis
+                alpha += delta[2];  // Rotation around Z-axis
+                R = buildRotationMatrixFromEuler();
+            }
+
+            // Update translation
             tx += delta[3];
             ty += delta[4];
             tz += delta[5];
 
             // 6. Apply updated transformation to data points
-            R = buildRotationMatrix();
             t.set(tx, ty, tz);
 
             for (int i = 0; i < dataPoints.length; i++) {

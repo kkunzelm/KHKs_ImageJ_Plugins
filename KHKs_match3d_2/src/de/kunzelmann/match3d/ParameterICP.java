@@ -83,6 +83,9 @@ public class ParameterICP {
     // Algorithm type
     private final ICPAlgorithmType algorithmType;
 
+    // Rotation representation for Point-to-Plane ICP
+    private final RotationRepresentation rotationRepresentation;
+
     /**
      * Creates ICP parameters with the specified settings.
      * Prefer using {@link #builder()} for cleaner construction.
@@ -105,7 +108,8 @@ public class ParameterICP {
                         boolean refineUnique, int minimumValidPoints) {
         this(refineClamp, refineClampPar, refineSd, refineSdPar,
              refineClip, refineClipPar, refineSparse, refineSparsePar,
-             refineUnique, minimumValidPoints, ICPAlgorithmType.POINT_TO_POINT);
+             refineUnique, minimumValidPoints, ICPAlgorithmType.POINT_TO_POINT,
+             RotationRepresentation.EULER_ANGLES);
     }
 
     /**
@@ -129,6 +133,36 @@ public class ParameterICP {
                         boolean refineSparse, double refineSparsePar,
                         boolean refineUnique, int minimumValidPoints,
                         ICPAlgorithmType algorithmType) {
+        this(refineClamp, refineClampPar, refineSd, refineSdPar,
+             refineClip, refineClipPar, refineSparse, refineSparsePar,
+             refineUnique, minimumValidPoints, algorithmType,
+             RotationRepresentation.EULER_ANGLES);
+    }
+
+    /**
+     * Creates ICP parameters with the specified settings including algorithm type
+     * and rotation representation.
+     *
+     * @param refineClamp      enable clamp-based outlier rejection
+     * @param refineClampPar   multiplier for median distance threshold
+     * @param refineSd         enable standard deviation-based outlier rejection
+     * @param refineSdPar      number of standard deviations for threshold
+     * @param refineClip       enable percentile-based clipping
+     * @param refineClipPar    percentile to keep (0.0-1.0)
+     * @param refineSparse     enable sparse sampling
+     * @param refineSparsePar  sampling rate (0.0-1.0)
+     * @param refineUnique     enable unique correspondence constraint
+     * @param minimumValidPoints minimum number of valid point pairs required
+     * @param algorithmType    the ICP algorithm variant to use
+     * @param rotationRepresentation the rotation representation for Point-to-Plane ICP
+     */
+    public ParameterICP(boolean refineClamp, double refineClampPar,
+                        boolean refineSd, double refineSdPar,
+                        boolean refineClip, double refineClipPar,
+                        boolean refineSparse, double refineSparsePar,
+                        boolean refineUnique, int minimumValidPoints,
+                        ICPAlgorithmType algorithmType,
+                        RotationRepresentation rotationRepresentation) {
         this.refineClamp = refineClamp;
         this.refineClampPar = refineClampPar;
         this.refineSd = refineSd;
@@ -140,6 +174,7 @@ public class ParameterICP {
         this.refineUnique = refineUnique;
         this.minimumValidPoints = minimumValidPoints;
         this.algorithmType = algorithmType;
+        this.rotationRepresentation = rotationRepresentation;
     }
 
     /**
@@ -157,6 +192,7 @@ public class ParameterICP {
         this.refineUnique = builder.refineUnique;
         this.minimumValidPoints = builder.minimumValidPoints;
         this.algorithmType = builder.algorithmType;
+        this.rotationRepresentation = builder.rotationRepresentation;
     }
 
     /**
@@ -237,10 +273,18 @@ public class ParameterICP {
         return algorithmType;
     }
 
+    /** @return the rotation representation for Point-to-Plane ICP */
+    public RotationRepresentation getRotationRepresentation() {
+        return rotationRepresentation;
+    }
+
     @Override
     public String toString() {
         StringBuilder sb = new StringBuilder("ParameterICP {\n");
         sb.append("  algorithm = ").append(algorithmType.getDisplayName()).append("\n");
+        if (algorithmType == ICPAlgorithmType.POINT_TO_PLANE) {
+            sb.append("  rotation = ").append(rotationRepresentation.getDisplayName()).append("\n");
+        }
         if (refineClamp) {
             sb.append("  CLAMP: threshold = ").append(refineClampPar).append(" * median\n");
         }
@@ -284,6 +328,7 @@ public class ParameterICP {
         private boolean refineUnique = false;
         private int minimumValidPoints = 800;
         private ICPAlgorithmType algorithmType = ICPAlgorithmType.POINT_TO_POINT;
+        private RotationRepresentation rotationRepresentation = RotationRepresentation.EULER_ANGLES;
 
         /**
          * Enable clamp-based outlier rejection.
@@ -378,6 +423,28 @@ public class ParameterICP {
                 throw new IllegalArgumentException("Algorithm type must not be null");
             }
             this.algorithmType = type;
+            return this;
+        }
+
+        /**
+         * Set the rotation representation for Point-to-Plane ICP.
+         *
+         * <p>This setting only affects the Point-to-Plane algorithm:
+         * <ul>
+         *   <li>{@link RotationRepresentation#EULER_ANGLES}: Uses small-angle
+         *       approximation with direct angle addition. Fast but approximate.</li>
+         *   <li>{@link RotationRepresentation#QUATERNION}: Uses exact quaternion
+         *       composition. More accurate for larger rotations.</li>
+         * </ul>
+         *
+         * @param representation the rotation representation to use
+         * @return this builder
+         */
+        public Builder rotationRepresentation(RotationRepresentation representation) {
+            if (representation == null) {
+                throw new IllegalArgumentException("Rotation representation must not be null");
+            }
+            this.rotationRepresentation = representation;
             return this;
         }
 

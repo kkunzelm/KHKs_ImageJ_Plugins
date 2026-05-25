@@ -42,6 +42,7 @@ public class Match3DControlPanel extends PlugInFrame implements ActionListener, 
 
     // ICP Parameters
     private Choice algorithmChoice;
+    private Choice rotationChoice;
     private Choice schemeChoice;
     private TextField clampField;
     private TextField sdField;
@@ -169,7 +170,21 @@ public class Match3DControlPanel extends PlugInFrame implements ActionListener, 
             algorithmChoice.add(name);
         }
         algorithmChoice.select(0);  // Default: Point-to-Point
+        algorithmChoice.addItemListener(this);
         mainPanel.add(algorithmChoice, gbc);
+        row++;
+
+        gbc.gridwidth = 1;
+        gbc.gridx = 0; gbc.gridy = row;
+        mainPanel.add(new Label("Rotation:"), gbc);
+        gbc.gridx = 1; gbc.gridwidth = 2;
+        rotationChoice = new Choice();
+        for (String name : RotationRepresentation.getDisplayNames()) {
+            rotationChoice.add(name);
+        }
+        rotationChoice.select(1);  // Default: Quaternion (recommended)
+        rotationChoice.setEnabled(false);  // Only enabled for Point-to-Plane
+        mainPanel.add(rotationChoice, gbc);
         row++;
 
         gbc.gridwidth = 1;
@@ -458,6 +473,19 @@ public class Match3DControlPanel extends PlugInFrame implements ActionListener, 
     @Override
     public void itemStateChanged(ItemEvent e) {
         updateMaskInfo();
+        updateRotationChoiceState();
+    }
+
+    /**
+     * Enables rotation representation choice only when Point-to-Plane algorithm is selected.
+     */
+    private void updateRotationChoiceState() {
+        if (algorithmChoice != null && rotationChoice != null) {
+            int algIdx = algorithmChoice.getSelectedIndex();
+            // Point-to-Plane is index 1
+            boolean isPointToPlane = (algIdx == 1);
+            rotationChoice.setEnabled(isPointToPlane);
+        }
     }
 
     /**
@@ -512,13 +540,17 @@ public class Match3DControlPanel extends PlugInFrame implements ActionListener, 
         // Get selected algorithm type
         ICPAlgorithmType algorithmType = ICPAlgorithmType.values()[algorithmChoice.getSelectedIndex()];
 
+        // Get selected rotation representation (only relevant for Point-to-Plane)
+        RotationRepresentation rotationRep = RotationRepresentation.values()[rotationChoice.getSelectedIndex()];
+
         ParameterICP params = new ParameterICP(
             refineClamp, clampPar,
             refineSd, sdPar,
             refineClip, clipPar,
             refineSparse, sparsePar,
             refineUnique, minPoints,
-            algorithmType
+            algorithmType,
+            rotationRep
         );
 
         int interpolMethod = interpolationChoice.getSelectedIndex();

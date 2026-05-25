@@ -147,6 +147,17 @@ Match3D offers two ICP algorithm variants:
 
 Point-to-Plane typically converges 5-10x faster on smooth surfaces because it allows tangential "sliding" without penalty. For detailed mathematical background, see [Point-to-Plane ICP Technical Documentation](docs/Point-to-Plane-ICP.md).
 
+### Rotation Representation (Point-to-Plane only)
+
+When using Point-to-Plane ICP, you can select the rotation representation:
+
+| Mode | Description | Recommended For |
+|------|-------------|-----------------|
+| **Euler Angles (Approximation)** | Direct angle addition for incremental updates. Fast but uses small-angle approximation. | Well-aligned surfaces with small corrections |
+| **Quaternion (Exact Composition)** | Uses unit quaternions for mathematically exact rotation composition. No gimbal lock. | Large misalignments (>15°), maximum accuracy |
+
+The quaternion mode provides more accurate rotation updates, especially for larger angular changes, and avoids gimbal lock issues near ±90° pitch.
+
 ### ICP Refinement Schemes
 
 | Scheme | Description | Use Case |
@@ -228,6 +239,7 @@ KHKs_match3d_2/
 │   │   ├── ICPAlgorithm2014.java    # Point-to-Point ICP (Besl & McKay)
 │   │   ├── ICPPointToPlane.java     # Point-to-Plane ICP (Neugebauer)
 │   │   ├── ICPAlgorithmType.java    # Algorithm selection enum
+│   │   ├── RotationRepresentation.java  # Rotation mode enum (Euler/Quaternion)
 │   │   ├── KDNode.java              # KD-tree for nearest neighbor
 │   │   ├── ParameterICP.java        # ICP configuration
 │   │   ├── SVD.java                 # Singular value decomposition
@@ -249,6 +261,7 @@ KHKs_match3d_2/
 - **2014**: Major rewrite with improved algorithms
 - **2024**: Code cleanup and modernization
 - **2026**: Added Point-to-Plane ICP algorithm (Neugebauer method)
+- **2026**: Added quaternion rotation representation for exact rotation composition
 
 ## Author
 
