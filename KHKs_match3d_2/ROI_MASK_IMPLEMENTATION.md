@@ -139,7 +139,7 @@ public class MaskRenderer {
 ---
 
 ### Step 5: UI and Menu Integration
-**Status:** NOT STARTED
+**Status:** COMPLETED
 **Files:**
 - `src/de/kunzelmann/match3d/roi/MaskDialogs.java` (dialog helpers)
 - `src/de/kunzelmann/match3d/roi/RoiMask_Plugin.java` (main plugin)
@@ -233,6 +233,7 @@ Also:
 2025-05-25: Step 2 completed - MaskOperations.java with polygon, ellipse, strips, applyRoi
 2025-05-25: Step 3 completed - ZClipping.java with clipToZRange, clipToGradient, clipNaN
 2025-05-25: Step 4 completed - MaskRenderer.java with SHOW_ALL/ROI_ONLY modes, red tint
+2025-05-25: Step 5 completed - MaskDialogs.java + RoiMask_Plugin.java
 ```
 
 ---
