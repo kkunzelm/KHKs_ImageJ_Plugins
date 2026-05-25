@@ -86,6 +86,7 @@ The Match3D Control Panel is a **persistent window** that replaces the old modal
 |   Target (Image 2):  [dropdown v]         |
 +-------------------------------------------+
 | --- ICP Parameters ---                    |
+|   Algorithm:         [Point-to-Point v]   |
 |   Scheme:            [refine_sd v]        |
 |   Clamp (median mult): [3.0    ]          |
 |   SD (std dev mult):   [2.5    ]          |
@@ -200,7 +201,7 @@ Previous matrix:
 Registration successful
 RegistrationResult[
   Translation: X=0.1234, Y=-0.5678, Z=0.0012
-  Rotation (deg): Roll=0.0038, Pitch=0.0026, Yaw=0.0070
+  Rotation (deg): Rx=0.0038, Ry=0.0026, Rz=0.0070
   ICP Steps: 12
   Final Error: 0.000045
   Valid Points: 45678
@@ -278,6 +279,109 @@ RegistrationResult result = plugin.performRegistration(
 
 ---
 
+## ICP Algorithms
+
+The plugin supports two ICP (Iterative Closest Point) algorithms for registration refinement:
+
+### Algorithm Selection
+
+| Algorithm | Best For | Convergence | Computation |
+|-----------|----------|-------------|-------------|
+| **Point-to-Point** | General use, rough surfaces | Slower (more iterations) | Faster per iteration |
+| **Point-to-Plane (Neugebauer)** | Smooth surfaces, dental data | Faster (fewer iterations) | Slower per iteration |
+
+### Point-to-Point ICP (Default)
+
+The classic ICP algorithm minimizing Euclidean distances between corresponding points.
+
+**Error metric:** `E = Σ ||p'_i - q_i||²`
+
+**Characteristics:**
+- Simple and robust
+- Works well for any surface type
+- May "slide" along smooth surfaces
+- Typically requires 20-50 iterations
+
+### Point-to-Plane ICP (Neugebauer)
+
+Advanced algorithm using point-to-tangent-plane distances. Based on:
+- Neugebauer (1997): "Geometrical cloning of 3D objects via simultaneous registration"
+- Chen & Medioni (1992): Original point-to-plane concept
+
+**Error metric:** `E = Σ (n_i · (p'_i - q_i))²`
+
+Where `n_i` is the surface normal at model point `q_i`.
+
+**Characteristics:**
+- Faster convergence (typically 5-15 iterations)
+- Better for smooth surfaces (dental restorations)
+- Requires surface normals (computed from heightmap gradient)
+- More stable for near-parallel surfaces
+
+### Surface Normal Computation
+
+For 2.5D heightmaps, normals are computed using central differences:
+
+```
+dz/dx = (z[row, col+1] - z[row, col-1]) / (2 * pixelSizeX)
+dz/dy = (z[row+1, col] - z[row-1, col]) / (2 * pixelSizeY)
+
+n = normalize(-dz/dx, -dz/dy, 1)
+```
+
+### Damping and Convergence
+
+The Point-to-Plane algorithm includes safeguards against divergence:
+
+**Rotation damping:** If angle change > 10° per iteration → apply 0.1× damping
+
+**Translation damping:** If translation change > 10% of image diagonal → apply 0.1× damping
+
+**Early stopping:** If RMS increases by > 50% → stop to prevent divergence
+
+**Convergence criteria:**
+- RMS error below threshold (1e-6)
+- Relative RMS change below threshold
+- Parameter updates below 0.001° / 0.001 units
+
+### When to Use Which Algorithm
+
+**Use Point-to-Point when:**
+- Surfaces have significant roughness or texture
+- Initial alignment is poor
+- You want robust, predictable behavior
+
+**Use Point-to-Plane when:**
+- Surfaces are smooth (dental restorations, polished surfaces)
+- Initial alignment from fiducials is good
+- You want faster convergence
+- Working with 2.5D heightmaps
+
+### Troubleshooting Point-to-Plane
+
+**Problem:** Algorithm diverges (RMS increases)
+- Check that images have correct pixel size calibration
+- Ensure fiducial markers provide reasonable initial alignment
+- Try Point-to-Point first, then refine with Point-to-Plane
+
+**Problem:** "Matrix not positive definite" warning
+- Too few valid point pairs
+- Increase `Min valid points` or check mask settings
+
+**Problem:** Slow convergence
+- May indicate surfaces are not well-suited for Point-to-Plane
+- Switch to Point-to-Point algorithm
+
+### Implementation Files
+
+| File | Description |
+|------|-------------|
+| `ICPAlgorithm2014.java` | Point-to-Point ICP implementation |
+| `ICPPointToPlane.java` | Point-to-Plane (Neugebauer) implementation |
+| `ICPAlgorithmType.java` | Enum for algorithm selection |
+
+---
+
 ## Architecture: Memory-Based Mask (v2)
 
 ### Key Change from v1
@@ -309,14 +413,18 @@ Uses ImageJ's `Overlay` class for semi-transparent display:
 
 ## Files
 
-### Control Panel Files (in `src/de/kunzelmann/match3d/`)
+### Control Panel and ICP Files (in `src/de/kunzelmann/match3d/`)
 
 | File | Description |
 |------|-------------|
-| `Match3DControlPanel.java` | **NEW** - Persistent PlugInFrame UI for registration |
-| `RegistrationResult.java` | **NEW** - Container for transformation results and statistics |
-| `TransformationUtils.java` | **NEW** - Matrix operations and Euler angle extraction |
-| `Match3d_withFiducialMarkersAndICPv2_1.java` | Updated: added `performRegistration()`, modified `run()` |
+| `Match3DControlPanel.java` | Persistent PlugInFrame UI for registration |
+| `RegistrationResult.java` | Container for transformation results and statistics |
+| `TransformationUtils.java` | Matrix operations and Euler angle extraction |
+| `ICPAlgorithm2014.java` | Point-to-Point ICP implementation |
+| `ICPPointToPlane.java` | Point-to-Plane (Neugebauer) ICP implementation |
+| `ICPAlgorithmType.java` | Enum for algorithm selection |
+| `ParameterICP.java` | ICP parameter configuration |
+| `Match3d_withFiducialMarkersAndICPv2_1.java` | Main plugin with `performRegistration()` method |
 
 ### ROI Mask Files (in `src/de/kunzelmann/match3d/roi/`)
 
@@ -473,6 +581,18 @@ ZClipping.getSelectedZRange(imp)
 ## Change Log
 
 ```
+2026-05-25: v4 - Added Point-to-Plane ICP Algorithm (Neugebauer)
+  - Created ICPPointToPlane.java implementing Neugebauer's algorithm
+  - Created ICPAlgorithmType.java enum for algorithm selection
+  - Algorithm dropdown in Control Panel: Point-to-Point or Point-to-Plane
+  - Surface normals computed via central differences on heightmap
+  - 6x6 normal equations solved via Cholesky decomposition
+  - Bug fixes:
+    * Fixed Euler angle update order (was alpha/beta/gamma, now gamma/beta/alpha)
+    * Fixed unit-dependent damping threshold (now 10% of image diagonal)
+    * Added early stopping when RMS increases (divergence detection)
+  - Improved debug output with RMS change tracking
+
 2026-05-25: v3 - Added Persistent Control Panel
   - Created Match3DControlPanel.java (PlugInFrame-based persistent UI)
   - Created RegistrationResult.java (container for results and statistics)
