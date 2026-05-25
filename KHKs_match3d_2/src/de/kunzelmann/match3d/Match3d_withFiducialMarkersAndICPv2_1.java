@@ -32,6 +32,8 @@ import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.vecmath.*;
 import transformj.*;
 
+import de.kunzelmann.match3d.roi.MaskStack;
+
 
 
 // Point based rigid registration
@@ -173,6 +175,9 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
     private boolean loadMatrixFileFlag = false;
     private boolean saveMatrixFileFlag = false;
     double[][] transformationMatrix;
+
+    /** Whether to use ROI mask for filtering points (if available) */
+    private boolean useMaskFlag = true;
 
     boolean debug = false;
 
@@ -597,6 +602,43 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
 
         gd.addCheckbox("Check to save resulting matrix: ", saveMatrixFileFlag);
         gd.addMessage("");
+
+        // ROI Mask options - check both images for mask availability
+        boolean img1HasMask = false;
+        boolean img2HasMask = false;
+        int img1SelectedCount = 0;
+        int img2SelectedCount = 0;
+
+        // Get currently selected images to check for masks
+        ImagePlus tempImp1 = WindowManager.getImage(wList[0]);
+        ImagePlus tempImp2 = wList.length > 1 ? WindowManager.getImage(wList[1]) : null;
+
+        if (tempImp1 != null && MaskStack.hasMaskSlice(tempImp1)) {
+            img1HasMask = true;
+            img1SelectedCount = MaskStack.getSelectedCount(tempImp1);
+        }
+        if (tempImp2 != null && MaskStack.hasMaskSlice(tempImp2)) {
+            img2HasMask = true;
+            img2SelectedCount = MaskStack.getSelectedCount(tempImp2);
+        }
+
+        String maskInfo;
+        if (img1HasMask || img2HasMask) {
+            StringBuilder sb = new StringBuilder("ROI Mask detected:\n");
+            if (img1HasMask) {
+                sb.append("  Image 1: ").append(img1SelectedCount).append(" selected pixels\n");
+            }
+            if (img2HasMask) {
+                sb.append("  Image 2: ").append(img2SelectedCount).append(" selected pixels\n");
+            }
+            maskInfo = sb.toString();
+        } else {
+            maskInfo = "No ROI mask detected on images.\n(Use 'ROI Mask > Create Mask' to add one)";
+        }
+        gd.addMessage(maskInfo);
+        gd.addCheckbox("Use ROI mask (if available): ", useMaskFlag);
+        gd.addMessage("");
+
         gd.addChoice("Interpolation Method (Difference Image): ", interpolationMethod, interpolationMethod[interpol]);
         gd.addMessage("");
 
@@ -637,6 +679,7 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
         refine_sparse_par = gd.getNextNumber();
         minimum_valid_points = (int)gd.getNextNumber();
         saveMatrixFileFlag = gd.getNextBoolean();
+        useMaskFlag = gd.getNextBoolean();
 
         interpol = gd.getNextChoiceIndex();
 
@@ -716,6 +759,9 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
      * For stacks created by GreyAnimate (Original + Greycast), this method
      * automatically reads Z-values from slice 1 (original 2.5D data).
      *
+     * If the image has a mask slice (slice 2) and useMaskFlag is true,
+     * only selected pixels (mask value > 0) will be included in the point cloud.
+     *
      * @param imp ImagePlus containing the image or stack
      * @return Array of 3D points with x,y coordinates and z values
      */
@@ -732,6 +778,17 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
             ip = imp.getProcessor();
         }
 
+        // Check if we should use mask filtering
+        ByteProcessor maskProcessor = null;
+        boolean useMask = useMaskFlag && MaskStack.hasMaskSlice(imp);
+        if (useMask) {
+            maskProcessor = MaskStack.getMaskProcessor(imp);
+            int selectedCount = MaskStack.getSelectedCount(imp);
+            System.out.println("Using ROI mask: " + selectedCount + " selected pixels");
+        } else if (useMaskFlag) {
+            System.out.println("ROI mask requested but not available for this image");
+        }
+
         FileInfo fi;
         fi = imp.getFileInfo();
         System.out.println("Pixel-Width: " + fi.pixelWidth);
@@ -745,35 +802,29 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
 
         for (int i = 0; i < ip.getHeight(); i++) {
             for (int j = 0; j < ip.getWidth(); j++) {
+                float z = ip.getf(j, i);
 
-                //   vectorArray[ip.getWidth()*i+j].z = ip.getf(j,i);
-                //   vectorArray[ip.getWidth()*i+j].x = j*fi.pixelWidth;
-                //   vectorArray[ip.getWidth()*i+j].y = i*fi.pixelHeight;
-                if (ip.getf(j, i) != 0.0) {
-
-
-                    vectorArray[count].z = ip.getf(j, i);
-                    vectorArray[count].x = j * fi.pixelWidth;
-                    vectorArray[count].y = i * fi.pixelHeight;
-                    count = count + 1;
-
+                // Skip zero values
+                if (z == 0.0f) {
+                    continue;
                 }
 
-                if (Float.isNaN(ip.getf(j, i))) {
-                    count = count - 1;
+                // Skip NaN values
+                if (Float.isNaN(z)) {
+                    continue;
                 }
 
-                /*
-                if (i % 20 == 0 && j % 20 == 0){
-                    System.out.println("i: " + i + " j: " + j + " z-value: " + ip.getf(j,i)+ " i*width+j: " + (ip.getWidth()*i+j)
-                    + " count: " + count);
+                // Skip if mask says pixel is not selected
+                if (useMask && maskProcessor.get(j, i) == 0) {
+                    continue;
                 }
-                */
 
-                // System.out.println("    x,y und Pos: "+j + ", " + i + "und" + (ip.getWidth()*i+j));
-                //System.out.println("   i*ip.getHeight()+j"+ (i*ip.getHeight()+j));
+                // Include this point
+                vectorArray[count].z = z;
+                vectorArray[count].x = j * fi.pixelWidth;
+                vectorArray[count].y = i * fi.pixelHeight;
+                count = count + 1;
             }
-            //System.out.println("i: "+i);
         }
 
         /* for debugging

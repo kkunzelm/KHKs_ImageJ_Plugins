@@ -170,22 +170,24 @@ Plugins>Match3D>ROI Mask, "Select Polygon", RoiMask_Plugin("selectPolygon")
 ---
 
 ### Step 6: Match3D Integration
-**Status:** NOT STARTED
-**File:** Modify `Match3d_withFiducialMarkersAndICPv2_1.java`
+**Status:** COMPLETED
+**File:** `src/de/kunzelmann/match3d/Match3d_withFiducialMarkersAndICPv2_1.java`
 **Description:** Use mask in registration:
 ```java
 // In getCorrespondingPointListFromImageDataAsArray():
-// OLD:
-if (z != 0 && !Float.isNaN(z)) { include point }
+// Check for mask and filter points:
+boolean useMask = useMaskFlag && MaskStack.hasMaskSlice(imp);
+ByteProcessor maskProcessor = useMask ? MaskStack.getMaskProcessor(imp) : null;
 
-// NEW:
-ByteProcessor mask = MaskStack.getMaskProcessor(imp);
-if (z != 0 && !Float.isNaN(z) && mask.get(col, row) > 0) { include point }
+// In loop:
+if (z == 0.0f || Float.isNaN(z)) continue;
+if (useMask && maskProcessor.get(j, i) == 0) continue;
 ```
-Also:
-- Add checkbox in dialog: "Use ROI mask"
-- Detect if image has mask slice
-- Show selected point count in dialog
+Implemented:
+- Added `useMaskFlag` class variable (default: true)
+- Added checkbox in dialog: "Use ROI mask (if available)"
+- Dialog shows mask detection info and selected pixel counts
+- `getCorrespondingPointListFromImageDataAsArray()` filters points by mask when enabled
 
 ---
 
@@ -234,6 +236,7 @@ Also:
 2025-05-25: Step 3 completed - ZClipping.java with clipToZRange, clipToGradient, clipNaN
 2025-05-25: Step 4 completed - MaskRenderer.java with SHOW_ALL/ROI_ONLY modes, red tint
 2025-05-25: Step 5 completed - MaskDialogs.java + RoiMask_Plugin.java
+2025-05-25: Step 6 completed - Match3D integration with mask filtering in ICP point extraction
 ```
 
 ---
