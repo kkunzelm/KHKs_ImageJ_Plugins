@@ -144,23 +144,6 @@ public class MaskDialogs {
     }
 
     /**
-     * Shows dialog to choose display mode.
-     *
-     * @return DisplayMode or null if cancelled
-     */
-    public static MaskRenderer.DisplayMode showDisplayModeDialog() {
-        GenericDialog gd = new GenericDialog("Display Mode");
-        String[] modes = {"Show All (red tint)", "ROI Only (black background)"};
-        gd.addChoice("Mode:", modes, modes[0]);
-
-        gd.showDialog();
-        if (gd.wasCanceled()) return null;
-
-        int choice = gd.getNextChoiceIndex();
-        return choice == 0 ? MaskRenderer.DisplayMode.SHOW_ALL : MaskRenderer.DisplayMode.ROI_ONLY;
-    }
-
-    /**
      * Shows confirmation dialog for destructive operations.
      *
      * @param message Warning message to display

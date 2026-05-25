@@ -4,58 +4,52 @@ import ij.ImagePlus;
 import ij.gui.OvalRoi;
 import ij.gui.PolygonRoi;
 import ij.gui.Roi;
-import ij.process.ByteProcessor;
+import ij.process.ImageProcessor;
 
 /**
  * Static utility methods for geometric mask operations.
  *
- * All operations modify the mask slice (slice 2) of a mask stack.
- * Uses ImageJ's built-in ROI filling for efficient implementation.
+ * All operations modify the mask stored in MaskStore (memory-based).
  */
 public class MaskOperations {
 
     /**
-     * Selects all pixels in the mask (sets all to 255).
+     * Selects all pixels in the mask.
      *
-     * @param imp Image with mask stack
+     * @param imp Image with mask
      */
     public static void selectAll(ImagePlus imp) {
-        ByteProcessor mask = MaskStack.getMaskProcessor(imp);
-        mask.setValue(MaskStack.SELECTED);
-        mask.fill();
-        imp.updateAndDraw();
+        MaskStore.selectAll(imp);
+        MaskOverlay.show(imp);
     }
 
     /**
-     * Unselects all pixels in the mask (sets all to 0).
+     * Unselects all pixels in the mask.
      *
-     * @param imp Image with mask stack
+     * @param imp Image with mask
      */
     public static void unselectAll(ImagePlus imp) {
-        ByteProcessor mask = MaskStack.getMaskProcessor(imp);
-        mask.setValue(MaskStack.UNSELECTED);
-        mask.fill();
-        imp.updateAndDraw();
+        MaskStore.unselectAll(imp);
+        MaskOverlay.show(imp);
     }
 
     /**
-     * Inverts the mask selection (swaps 0 and 255).
+     * Inverts the mask selection.
      *
-     * @param imp Image with mask stack
+     * @param imp Image with mask
      */
     public static void invert(ImagePlus imp) {
-        ByteProcessor mask = MaskStack.getMaskProcessor(imp);
-        mask.invert();
-        imp.updateAndDraw();
+        MaskStore.invert(imp);
+        MaskOverlay.show(imp);
     }
 
     /**
      * Applies a polygon selection to the mask.
      *
-     * @param imp Image with mask stack
+     * @param imp Image with mask
      * @param xPoints X coordinates of polygon vertices
      * @param yPoints Y coordinates of polygon vertices
-     * @param select true to select (fill with 255), false to unselect (fill with 0)
+     * @param select true to select, false to unselect
      */
     public static void applyPolygon(ImagePlus imp, float[] xPoints, float[] yPoints, boolean select) {
         if (xPoints == null || yPoints == null || xPoints.length < 3) {
@@ -72,7 +66,7 @@ public class MaskOperations {
     /**
      * Applies a polygon selection to the mask (integer coordinates).
      *
-     * @param imp Image with mask stack
+     * @param imp Image with mask
      * @param xPoints X coordinates of polygon vertices
      * @param yPoints Y coordinates of polygon vertices
      * @param select true to select, false to unselect
@@ -92,7 +86,7 @@ public class MaskOperations {
     /**
      * Applies an ellipse selection to the mask.
      *
-     * @param imp Image with mask stack
+     * @param imp Image with mask
      * @param centerX X coordinate of ellipse center
      * @param centerY Y coordinate of ellipse center
      * @param radiusX Horizontal radius
@@ -101,7 +95,6 @@ public class MaskOperations {
      */
     public static void applyEllipse(ImagePlus imp, float centerX, float centerY,
                                      float radiusX, float radiusY, boolean select) {
-        // OvalRoi uses top-left corner and dimensions
         float x = centerX - radiusX;
         float y = centerY - radiusY;
         float width = radiusX * 2;
@@ -113,93 +106,102 @@ public class MaskOperations {
 
     /**
      * Applies a horizontal strip selection to the mask.
-     * Selects/unselects all pixels in rows [rowMin, rowMax] inclusive.
      *
-     * @param imp Image with mask stack
-     * @param rowMin Minimum row (y coordinate), will be swapped if > rowMax
+     * @param imp Image with mask
+     * @param rowMin Minimum row (y coordinate)
      * @param rowMax Maximum row (y coordinate)
      * @param select true to select, false to unselect
      */
     public static void applyHorizontalStrip(ImagePlus imp, int rowMin, int rowMax, boolean select) {
-        // Auto-swap if needed
         if (rowMin > rowMax) {
             int temp = rowMin;
             rowMin = rowMax;
             rowMax = temp;
         }
 
-        ByteProcessor mask = MaskStack.getMaskProcessor(imp);
-        int width = mask.getWidth();
-        int height = mask.getHeight();
+        int width = imp.getWidth();
+        int height = imp.getHeight();
 
-        // Clamp to image bounds
         rowMin = Math.max(0, rowMin);
         rowMax = Math.min(height - 1, rowMax);
 
-        // Create rectangular ROI for the strip
         Roi roi = new Roi(0, rowMin, width, rowMax - rowMin + 1);
         applyRoi(imp, roi, select);
     }
 
     /**
      * Applies a vertical strip selection to the mask.
-     * Selects/unselects all pixels in columns [colMin, colMax] inclusive.
      *
-     * @param imp Image with mask stack
-     * @param colMin Minimum column (x coordinate), will be swapped if > colMax
+     * @param imp Image with mask
+     * @param colMin Minimum column (x coordinate)
      * @param colMax Maximum column (x coordinate)
      * @param select true to select, false to unselect
      */
     public static void applyVerticalStrip(ImagePlus imp, int colMin, int colMax, boolean select) {
-        // Auto-swap if needed
         if (colMin > colMax) {
             int temp = colMin;
             colMin = colMax;
             colMax = temp;
         }
 
-        ByteProcessor mask = MaskStack.getMaskProcessor(imp);
-        int width = mask.getWidth();
-        int height = mask.getHeight();
+        int width = imp.getWidth();
+        int height = imp.getHeight();
 
-        // Clamp to image bounds
         colMin = Math.max(0, colMin);
         colMax = Math.min(width - 1, colMax);
 
-        // Create rectangular ROI for the strip
         Roi roi = new Roi(colMin, 0, colMax - colMin + 1, height);
         applyRoi(imp, roi, select);
     }
 
     /**
      * Applies any ImageJ ROI to the mask.
-     * This is the core method that other operations use.
      *
-     * @param imp Image with mask stack
+     * @param imp Image with mask
      * @param roi ImageJ ROI to apply
-     * @param select true to select (fill with 255), false to unselect (fill with 0)
+     * @param select true to select, false to unselect
      */
     public static void applyRoi(ImagePlus imp, Roi roi, boolean select) {
         if (roi == null) {
             throw new IllegalArgumentException("ROI cannot be null");
         }
+        if (!MaskStore.hasMask(imp)) {
+            return;
+        }
 
-        ByteProcessor mask = MaskStack.getMaskProcessor(imp);
+        byte[] mask = MaskStore.getMask(imp);
+        int maskWidth = MaskStore.getMaskWidth(imp);
+        byte value = select ? MaskStore.SELECTED : MaskStore.UNSELECTED;
 
-        // Set fill value based on select parameter
-        mask.setValue(select ? MaskStack.SELECTED : MaskStack.UNSELECTED);
+        // Get ROI bounds and mask
+        java.awt.Rectangle bounds = roi.getBounds();
+        ImageProcessor roiMask = roi.getMask();
 
-        // Fill the ROI area
-        mask.fill(roi);
+        // Iterate through the bounding rectangle
+        for (int y = 0; y < bounds.height; y++) {
+            for (int x = 0; x < bounds.width; x++) {
+                // Check if pixel is inside the ROI
+                if (roiMask == null || roiMask.get(x, y) != 0) {
+                    int imgX = bounds.x + x;
+                    int imgY = bounds.y + y;
+                    // Check image bounds
+                    if (imgX >= 0 && imgX < imp.getWidth() &&
+                        imgY >= 0 && imgY < imp.getHeight()) {
+                        int index = imgY * maskWidth + imgX;
+                        mask[index] = value;
+                    }
+                }
+            }
+        }
 
-        imp.updateAndDraw();
+        // Auto-refresh overlay
+        MaskOverlay.show(imp);
     }
 
     /**
      * Applies the current ROI from the image to the mask.
-     * Convenience method that uses the image's active ROI.
      *
-     * @param imp Image with mask stack and active ROI
+     * @param imp Image with mask and active ROI
      * @param select true to select, false to unselect
      * @return true if ROI was applied, false if no ROI was set
      */

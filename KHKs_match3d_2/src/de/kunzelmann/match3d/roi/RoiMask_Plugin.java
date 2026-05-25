@@ -3,15 +3,14 @@ package de.kunzelmann.match3d.roi;
 import ij.IJ;
 import ij.ImagePlus;
 import ij.WindowManager;
-import ij.gui.PolygonRoi;
 import ij.gui.Roi;
 import ij.plugin.PlugIn;
 
 /**
  * Main plugin entry point for ROI Mask operations.
  *
- * Usage: Install via plugins.config with different arg values for each command.
- * Example: Plugins>Match3D>ROI Mask, "Select All", RoiMask_Plugin("selectAll")
+ * The mask is stored in memory (not as an image slice) to avoid
+ * display scaling conflicts with Z-data and greyanimate images.
  */
 public class RoiMask_Plugin implements PlugIn {
 
@@ -24,27 +23,27 @@ public class RoiMask_Plugin implements PlugIn {
             return;
         }
 
-        // Ensure image has mask slice
-        if (!MaskStack.hasMaskSlice(imp)) {
-            if (arg.equals("createMask")) {
-                MaskStack.ensureMaskSlice(imp);
-                IJ.showStatus("Mask slice added");
-                imp.updateAndDraw();
-                return;
+        // Handle mask creation separately
+        if (arg.equals("createMask")) {
+            if (MaskStore.hasMask(imp)) {
+                IJ.showStatus("Image already has a mask");
             } else {
-                IJ.error("ROI Mask", "Image does not have a mask slice.\n" +
-                        "Use 'Create Mask' first.");
-                return;
+                MaskStore.create(imp);
+                MaskOverlay.show(imp);  // Show overlay immediately
+                IJ.showStatus("Mask created - all pixels selected");
             }
+            return;
+        }
+
+        // All other commands require an existing mask
+        if (!MaskStore.hasMask(imp)) {
+            IJ.error("ROI Mask", "Image does not have a mask.\n" +
+                    "Use 'Initialize Mask' first.");
+            return;
         }
 
         // Process commands
         switch (arg) {
-            case "createMask":
-                // Already has mask, do nothing
-                IJ.showStatus("Image already has mask slice");
-                break;
-
             case "selectAll":
                 MaskOperations.selectAll(imp);
                 showStatus(imp, "All pixels selected");
@@ -93,20 +92,34 @@ public class RoiMask_Plugin implements PlugIn {
                 showStatus(imp, "NaN pixels unselected");
                 break;
 
-            case "showAll":
-                MaskRenderer.showRendered(imp, MaskRenderer.DisplayMode.SHOW_ALL);
+            case "showOverlay":
+                MaskOverlay.show(imp);
+                showStatus(imp, "Overlay shown");
                 break;
 
-            case "showRoiOnly":
-                MaskRenderer.showRendered(imp, MaskRenderer.DisplayMode.ROI_ONLY);
+            case "showOutline":
+                MaskOverlay.showOutline(imp, java.awt.Color.RED, 1.5f);
+                showStatus(imp, "Outline shown");
                 break;
 
-            case "showRendered":
-                showRenderedDialog(imp);
+            case "hideOverlay":
+                MaskOverlay.hide(imp);
+                showStatus(imp, "Overlay hidden");
+                break;
+
+            case "toggleOverlay":
+                boolean visible = MaskOverlay.toggle(imp);
+                showStatus(imp, visible ? "Overlay shown" : "Overlay hidden");
                 break;
 
             case "info":
                 showInfo(imp);
+                break;
+
+            case "removeMask":
+                MaskStore.remove(imp);
+                MaskOverlay.hide(imp);
+                IJ.showStatus("Mask removed");
                 break;
 
             default:
@@ -168,16 +181,9 @@ public class RoiMask_Plugin implements PlugIn {
         showStatus(imp, "Clipped to gradient");
     }
 
-    private void showRenderedDialog(ImagePlus imp) {
-        MaskRenderer.DisplayMode mode = MaskDialogs.showDisplayModeDialog();
-        if (mode == null) return;
-
-        MaskRenderer.showRendered(imp, mode);
-    }
-
     private void showInfo(ImagePlus imp) {
-        int total = MaskStack.getTotalPixelCount(imp);
-        int selected = MaskStack.getSelectedCount(imp);
+        int total = MaskStore.getTotalCount(imp);
+        int selected = MaskStore.getSelectedCount(imp);
         float[] zRange = ZClipping.getSelectedZRange(imp);
 
         String msg = String.format(
@@ -194,15 +200,15 @@ public class RoiMask_Plugin implements PlugIn {
     }
 
     private void showStatus(ImagePlus imp, String action) {
-        int selected = MaskStack.getSelectedCount(imp);
-        int total = MaskStack.getTotalPixelCount(imp);
+        int selected = MaskStore.getSelectedCount(imp);
+        int total = MaskStore.getTotalCount(imp);
         IJ.showStatus(String.format("%s - %d/%d pixels selected (%.1f%%)",
                 action, selected, total, 100.0 * selected / total));
     }
 
     private void showHelp() {
         String help = "ROI Mask Plugin Commands:\n\n" +
-                "createMask - Add mask slice to image\n" +
+                "createMask - Create mask (all selected)\n" +
                 "selectAll - Select all pixels\n" +
                 "unselectAll - Unselect all pixels\n" +
                 "invert - Invert selection\n" +
@@ -214,9 +220,12 @@ public class RoiMask_Plugin implements PlugIn {
                 "clipZRange - Unselect pixels outside Z range\n" +
                 "clipGradient - Unselect steep pixels\n" +
                 "clipNaN - Unselect NaN pixels\n" +
-                "showAll - Show with red tint overlay\n" +
-                "showRoiOnly - Show ROI only (black bg)\n" +
-                "info - Show mask statistics";
+                "showOverlay - Show transparent overlay\n" +
+                "showOutline - Show selection outline\n" +
+                "hideOverlay - Hide overlay\n" +
+                "toggleOverlay - Toggle overlay visibility\n" +
+                "info - Show mask statistics\n" +
+                "removeMask - Remove mask from image";
 
         IJ.showMessage("ROI Mask Help", help);
     }

@@ -40,7 +40,7 @@ The primary use case is comparing dental surface scans taken at different time p
 
 | Plugin | Description |
 |--------|-------------|
-| **Match3D with Fiducial Markers and ICP** | Main registration plugin. Combines landmark-based coarse alignment with ICP refinement. Supports multiple outlier rejection schemes. |
+| **Match3D with Fiducial Markers and ICP** | Main registration plugin. Combines landmark-based coarse alignment with ICP refinement. Supports Point-to-Point (Besl & McKay) and Point-to-Plane (Neugebauer) algorithms with multiple outlier rejection schemes. |
 
 ### Surface Fitting
 
@@ -103,8 +103,9 @@ cp dist/KHKs_match3d_2.jar /path/to/ImageJ/plugins/
 3. Run **Plugins > Match3D > Match3D with Fiducial Markers and ICP**
 4. Configure parameters:
    - Select source (model) and target (data) images
+   - Choose ICP algorithm type (Point-to-Point or Point-to-Plane)
+   - Select ICP point selection/refinement scheme
    - Choose interpolation method
-   - Select ICP refinement scheme
 5. The plugin outputs:
    - Transformed image aligned to the source
    - Transformation matrix (rotation + translation)
@@ -134,6 +135,17 @@ The original 2.5D depth images (with z-values as pixel intensities) can be diffi
 - The Greycast visualization uses a diffuse reflection model: `intensity = cos(theta)`
 - Areas with z=0 or NaN in the original (undefined/shadow regions) are marked as NaN in the Greycast
 - Very steep areas (cos(theta) < 0.01) are set to black for better contrast
+
+### ICP Algorithm Types
+
+Match3D offers two ICP algorithm variants:
+
+| Algorithm | Description | Best For |
+|-----------|-------------|----------|
+| **Point-to-Point (Besl & McKay)** | Minimizes Euclidean distance between corresponding points. Uses SVD for rotation estimation. | Surfaces with distinct features (edges, corners) |
+| **Point-to-Plane (Neugebauer)** | Minimizes distance along surface normals. Uses linearized rotation and solves a 6×6 linear system. | Smooth, continuous surfaces where faster convergence is needed |
+
+Point-to-Plane typically converges 5-10x faster on smooth surfaces because it allows tangential "sliding" without penalty. For detailed mathematical background, see [Point-to-Plane ICP Technical Documentation](docs/Point-to-Plane-ICP.md).
 
 ### ICP Refinement Schemes
 
@@ -166,7 +178,8 @@ The original 2.5D depth images (with z-values as pixel intensities) can be diffi
 
 ### Algorithms
 
-- **Point Registration**: SVD-based rotation estimation (Kanatani/Horn method)
+- **Point-to-Point ICP**: SVD-based rotation estimation (Kanatani/Horn method)
+- **Point-to-Plane ICP**: Linearized 6-DOF optimization with Cholesky solver (Neugebauer)
 - **Nearest Neighbor Search**: KD-tree with O(log n) lookup
 - **Interpolation**: Nearest neighbor, bilinear, or bicubic (Dougherty)
 - **Triangulation**: Delaunay triangulation for STL export
@@ -212,8 +225,10 @@ KHKs_match3d_2/
 ├── src/
 │   ├── de/kunzelmann/match3d/       # Core registration package
 │   │   ├── Match3d_...java          # Main plugin
-│   │   ├── ICPAlgorithm2014.java    # ICP implementation
-│   │   ├── KDNode.java              # KD-tree
+│   │   ├── ICPAlgorithm2014.java    # Point-to-Point ICP (Besl & McKay)
+│   │   ├── ICPPointToPlane.java     # Point-to-Plane ICP (Neugebauer)
+│   │   ├── ICPAlgorithmType.java    # Algorithm selection enum
+│   │   ├── KDNode.java              # KD-tree for nearest neighbor
 │   │   ├── ParameterICP.java        # ICP configuration
 │   │   ├── SVD.java                 # Singular value decomposition
 │   │   ├── geometry/                # 3D geometry classes
@@ -221,6 +236,8 @@ KHKs_match3d_2/
 │   ├── FitPlaneCubicSphere_.java    # Surface fitting plugin
 │   ├── ViffReader.java              # VIFF I/O
 │   └── ...                          # Other plugins
+├── docs/
+│   └── Point-to-Plane-ICP.md        # Technical documentation
 ├── build.xml                        # Ant build script
 └── README.md
 ```
@@ -231,6 +248,7 @@ KHKs_match3d_2/
 - **2012**: First functional version with ICP registration
 - **2014**: Major rewrite with improved algorithms
 - **2024**: Code cleanup and modernization
+- **2026**: Added Point-to-Plane ICP algorithm (Neugebauer method)
 
 ## Author
 

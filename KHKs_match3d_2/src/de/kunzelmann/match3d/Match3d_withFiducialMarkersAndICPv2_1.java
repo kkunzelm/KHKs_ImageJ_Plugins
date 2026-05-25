@@ -32,7 +32,7 @@ import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.vecmath.*;
 import transformj.*;
 
-import de.kunzelmann.match3d.roi.MaskStack;
+import de.kunzelmann.match3d.roi.MaskStore;
 
 
 
@@ -159,6 +159,9 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
     // Minimum number of valid point pairs required for convergence
     protected int minimum_valid_points = DEFAULT_MIN_VALID_POINTS;
 
+    // ICP algorithm type (Point-to-Point or Point-to-Plane)
+    protected ICPAlgorithmType algorithmType = ICPAlgorithmType.POINT_TO_POINT;
+
     public ParameterICP refineParameters;
 
     public String title1 = "";
@@ -247,6 +250,31 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
         if (wList.length < 2) {
             IJ.error(
                 "At least two match3d images (type float or Gray32) are required");
+            return;
+        }
+
+        // Create and show the persistent control panel
+        Match3DControlPanel panel = new Match3DControlPanel(this);
+        panel.setVisible(true);
+    }
+
+    /**
+     * Legacy run method with dialog loop.
+     * @deprecated Use the new control panel via {@link #run(String)} instead.
+     */
+    @Deprecated
+    public void runWithDialogLoop(String arg) {
+        System.out.println("=== DEBUG: Match3d_withFiducialMarkersAndICPv2_1.runWithDialogLoop() STARTED ===");
+
+        wList = WindowManager.getIDList();
+        if (wList == null) {
+            IJ.noImage();
+            return;
+        }
+
+        titles = new String[wList.length];
+        if (wList.length < 2) {
+            IJ.error("At least two match3d images (type float or Gray32) are required");
             return;
         }
 
@@ -511,17 +539,37 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
         Point3d modelCorner0 = new Point3d(x0, y0, z0);
         Point3d modelCorner1 = new Point3d(x1, y1, z1);
 
-        System.out.println("DEBUG: Creating ICP algorithm instance...");
-        ICPAlgorithm2014 icp = new ICPAlgorithm2014();
+        // Run ICP based on selected algorithm type
+        double[][] tMat;
+        ICPAlgorithmType algType = refineParameters.getAlgorithmType();
+        System.out.println("DEBUG: Using ICP algorithm: " + algType.getDisplayName());
 
-        // initialization of ICP algorithm
-        System.out.println("DEBUG: Initializing ICP...");
-        icp.init(vectorArrayImg1, vectorArrayImg2, modelTree, modelCorner0, modelCorner1, rotMatrix, trans, refineParameters);
+        if (algType == ICPAlgorithmType.POINT_TO_PLANE) {
+            // Point-to-Plane ICP (Neugebauer)
+            System.out.println("DEBUG: Creating Point-to-Plane ICP instance...");
+            ICPPointToPlane icp = new ICPPointToPlane();
 
-        // return value from ICP
-        System.out.println("DEBUG: Running ICP...");
-        double[][] tMat = icp.runICP();
-        System.out.println("DEBUG: ICP completed successfully");
+            System.out.println("DEBUG: Initializing Point-to-Plane ICP...");
+            icp.init(vectorArrayImg1, vectorArrayImg2, modelTree, modelCorner0, modelCorner1, rotMatrix, trans, refineParameters);
+
+            // Set heightmap for normal computation
+            icp.setModelHeightmap(imp1, imp1.getCalibration().pixelWidth, imp1.getCalibration().pixelHeight);
+
+            System.out.println("DEBUG: Running Point-to-Plane ICP...");
+            tMat = icp.runICP();
+            System.out.println("DEBUG: Point-to-Plane ICP completed successfully");
+        } else {
+            // Point-to-Point ICP (Besl & McKay) - default
+            System.out.println("DEBUG: Creating Point-to-Point ICP instance...");
+            ICPAlgorithm2014 icp = new ICPAlgorithm2014();
+
+            System.out.println("DEBUG: Initializing Point-to-Point ICP...");
+            icp.init(vectorArrayImg1, vectorArrayImg2, modelTree, modelCorner0, modelCorner1, rotMatrix, trans, refineParameters);
+
+            System.out.println("DEBUG: Running Point-to-Point ICP...");
+            tMat = icp.runICP();
+            System.out.println("DEBUG: Point-to-Point ICP completed successfully");
+        }
 
         // write matrix to file
         if (saveMatrixFileFlag == true) {
@@ -542,15 +590,215 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
         System.out.println("=== DEBUG: doRegistration() COMPLETED ===");
     }
 
+    /**
+     * Performs registration with the specified parameters and returns a result object.
+     *
+     * <p>This method can be called from the control panel or programmatically.
+     * It supports using a previous transformation as a starting point for ICP,
+     * which allows iterative refinement.
+     *
+     * @param source the source/baseline image (Image 1)
+     * @param target the target/follow-up image (Image 2)
+     * @param params ICP refinement parameters
+     * @param interpolMethod interpolation method (0=nearest, 1=bilinear, 2=bicubic, 3=Bob Dougherty)
+     * @param useMask whether to use ROI mask if available
+     * @param saveMatrix whether to prompt for saving the transformation matrix
+     * @param initialTransform optional initial transformation matrix (null = compute from landmarks)
+     * @return RegistrationResult containing the transformation and quality metrics
+     */
+    public RegistrationResult performRegistration(
+            ImagePlus source, ImagePlus target,
+            ParameterICP params, int interpolMethod,
+            boolean useMask, boolean saveMatrix,
+            double[][] initialTransform) {
+
+        System.out.println("=== DEBUG: performRegistration() STARTED ===");
+
+        // Store parameters for use in helper methods
+        this.imp1 = source;
+        this.imp2 = target;
+        this.refineParameters = params;
+        this.useMaskFlag = useMask;
+        this.saveMatrixFileFlag = saveMatrix;
+        interpol = interpolMethod;
+
+        // Validate polygon ROIs
+        polyRoiSource = (PolygonRoi) imp1.getRoi();
+        if (polyRoiSource == null) {
+            return RegistrationResult.failure("Source image requires a Polygon ROI for fiducial markers");
+        }
+        if (polyRoiSource.getType() != Roi.POLYGON) {
+            return RegistrationResult.failure("Source image ROI must be of type Polygon");
+        }
+
+        polyRoiTarget = (PolygonRoi) imp2.getRoi();
+        if (polyRoiTarget == null) {
+            return RegistrationResult.failure("Target image requires a Polygon ROI for fiducial markers");
+        }
+        if (polyRoiTarget.getType() != Roi.POLYGON) {
+            return RegistrationResult.failure("Target image ROI must be of type Polygon");
+        }
+
+        lengthSource = polyRoiSource.getNCoordinates();
+        lengthTarget = polyRoiTarget.getNCoordinates();
+
+        if (lengthSource != lengthTarget) {
+            return RegistrationResult.failure("Number of fiducial points differs between source (" +
+                lengthSource + ") and target (" + lengthTarget + ")");
+        }
+
+        if (lengthSource < 3) {
+            return RegistrationResult.failure("At least 3 fiducial points are required (found " + lengthSource + ")");
+        }
+
+        // Variables for rotation and translation
+        Matrix3d rotMatrix;
+        Vector3d transVector;
+
+        // Either use initial transformation or compute from landmarks
+        if (initialTransform != null) {
+            // Use the provided transformation as starting point
+            IJ.log("performRegistration: Using provided initial transformation");
+            IJ.log("Initial matrix:\n" + TransformationUtils.matrixToString(initialTransform));
+
+            double[][] rotation3x3 = TransformationUtils.extractRotation(initialTransform);
+            double[] translation = TransformationUtils.extractTranslation(initialTransform);
+
+            rotMatrix = new Matrix3d(
+                rotation3x3[0][0], rotation3x3[0][1], rotation3x3[0][2],
+                rotation3x3[1][0], rotation3x3[1][1], rotation3x3[1][2],
+                rotation3x3[2][0], rotation3x3[2][1], rotation3x3[2][2]
+            );
+            transVector = new Vector3d(translation[0], translation[1], translation[2]);
+
+            IJ.log("Extracted rotation matrix:");
+            IJ.log(String.format("  [%.6f, %.6f, %.6f]", rotation3x3[0][0], rotation3x3[0][1], rotation3x3[0][2]));
+            IJ.log(String.format("  [%.6f, %.6f, %.6f]", rotation3x3[1][0], rotation3x3[1][1], rotation3x3[1][2]));
+            IJ.log(String.format("  [%.6f, %.6f, %.6f]", rotation3x3[2][0], rotation3x3[2][1], rotation3x3[2][2]));
+            IJ.log(String.format("Extracted translation: [%.6f, %.6f, %.6f]", translation[0], translation[1], translation[2]));
+
+        } else {
+            // Compute initial transformation from fiducial markers using SVD
+            IJ.log("performRegistration: Computing transformation from fiducial markers (no initial transform provided)");
+
+            landmarks1 = getCorrespondingPointListFromPolygonRoi(imp1, polyRoiSource);
+            landmarks2 = getCorrespondingPointListFromPolygonRoi(imp2, polyRoiTarget);
+
+            double[] centroidLandmarks1 = computeCentroid(landmarks1);
+            double[] centroidLandmarks2 = computeCentroid(landmarks2);
+
+            List<Vector3d> relativeLandmarks1 = relativeCord(landmarks1, centroidLandmarks1);
+            List<Vector3d> relativeLandmarks2 = relativeCord(landmarks2, centroidLandmarks2);
+
+            correlationMatrixK = correlationMatrixK(relativeLandmarks1, relativeLandmarks2);
+            Matrix rotation = svd(correlationMatrixK);
+
+            rotationMatrixR = rotation.getArrayCopy();
+            double[] translation = computeTranslation(centroidLandmarks1, centroidLandmarks2, rotationMatrixR);
+
+            rotMatrix = new Matrix3d(
+                rotation.get(0, 0), rotation.get(0, 1), rotation.get(0, 2),
+                rotation.get(1, 0), rotation.get(1, 1), rotation.get(1, 2),
+                rotation.get(2, 0), rotation.get(2, 1), rotation.get(2, 2)
+            );
+            transVector = new Vector3d(translation[0], translation[1], translation[2]);
+        }
+
+        // Prepare point arrays for ICP refinement
+        Point3d[] vectorArrayImg1 = getCorrespondingPointListFromImageDataAsArray(imp1);
+        Point3d[] vectorArrayImg2 = getCorrespondingPointListFromImageDataAsArray(imp2);
+
+        if (vectorArrayImg1.length < params.getMinValidPoints()) {
+            return RegistrationResult.failure("Source image has insufficient valid points: " +
+                vectorArrayImg1.length + " (need " + params.getMinValidPoints() + ")");
+        }
+        if (vectorArrayImg2.length < params.getMinValidPoints()) {
+            return RegistrationResult.failure("Target image has insufficient valid points: " +
+                vectorArrayImg2.length + " (need " + params.getMinValidPoints() + ")");
+        }
+
+        // Build KD-tree for efficient nearest neighbor search
+        KDNode modelTree = new KDNode(vectorArrayImg1);
+        double x0, x1, y0, y1, z0, z1;
+        x0 = y0 = z0 = Double.POSITIVE_INFINITY;
+        x1 = y1 = z1 = Double.NEGATIVE_INFINITY;
+
+        for (Point3d pt : vectorArrayImg1) {
+            if (pt.x < x0) x0 = pt.x;
+            if (pt.x > x1) x1 = pt.x;
+            if (pt.y < y0) y0 = pt.y;
+            if (pt.y > y1) y1 = pt.y;
+            if (pt.z < z0) z0 = pt.z;
+            if (pt.z > z1) z1 = pt.z;
+        }
+
+        modelTree.build(0, vectorArrayImg1.length - 1, x0, x1, y0, y1, z0, z1);
+
+        Point3d modelCorner0 = new Point3d(x0, y0, z0);
+        Point3d modelCorner1 = new Point3d(x1, y1, z1);
+
+        // Run ICP based on selected algorithm type
+        double[][] tMat;
+        int icpSteps;
+        double finalError = 0.0;
+        int validPoints = vectorArrayImg1.length;
+
+        ICPAlgorithmType algType = params.getAlgorithmType();
+        System.out.println("DEBUG: Using ICP algorithm: " + algType.getDisplayName());
+
+        if (algType == ICPAlgorithmType.POINT_TO_PLANE) {
+            // Point-to-Plane ICP (Neugebauer)
+            System.out.println("DEBUG: Creating Point-to-Plane ICP instance...");
+            ICPPointToPlane icp = new ICPPointToPlane();
+
+            icp.init(vectorArrayImg1, vectorArrayImg2, modelTree, modelCorner0, modelCorner1,
+                     rotMatrix, transVector, params);
+
+            // Set heightmap for normal computation
+            icp.setModelHeightmap(source, source.getCalibration().pixelWidth, source.getCalibration().pixelHeight);
+
+            tMat = icp.runICP();
+            icpSteps = icp.getSteps();
+            finalError = icp.getLastRMS();
+            validPoints = icp.getLastValidPoints();
+            System.out.println("DEBUG: Point-to-Plane ICP completed");
+        } else {
+            // Point-to-Point ICP (Besl & McKay) - default
+            System.out.println("DEBUG: Creating Point-to-Point ICP instance...");
+            ICPAlgorithm2014 icp = new ICPAlgorithm2014();
+
+            icp.init(vectorArrayImg1, vectorArrayImg2, modelTree, modelCorner0, modelCorner1,
+                     rotMatrix, transVector, params);
+
+            tMat = icp.runICP();
+            icpSteps = icp.steps;
+            System.out.println("DEBUG: Point-to-Point ICP completed");
+        }
+
+        // Save matrix if requested
+        if (saveMatrixFileFlag) {
+            MatrixIO.writeWithDialog(tMat);
+        }
+
+        // Apply transformation and create difference image
+        ImagePlus impTransformedImageICP = makeTarget(imp1);
+        impTransformedImageICP.setTitle("TransformedPostICP");
+        applyGeneralTransformation3D(imp1, imp2, impTransformedImageICP, tMat);
+
+        System.out.println("=== DEBUG: performRegistration() COMPLETED ===");
+
+        return RegistrationResult.success(tMat, icpSteps, finalError, validPoints);
+    }
+
 
     /**
      * Show plugin configuration dialog.
+     * @deprecated Use the new control panel via {@link Match3DControlPanel} instead.
      *
      * @return <code>true</code> when user clicked OK (confirmed changes, <code>false</code>
      *         otherwise.
      */
-
-// Class variables for ICP processing
+    @Deprecated
     public boolean showDialog() {
 
         GenericDialog gd = new GenericDialog("Match3D Registration", IJ.getInstance());
@@ -573,6 +821,10 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
         gd.addChoice("Image2 (target):", titles, defaultItem);
 
         gd.addMessage("");
+
+        // ICP Algorithm Type selection
+        String[] algorithmNames = ICPAlgorithmType.getDisplayNames();
+        gd.addChoice("ICP Algorithm Type: ", algorithmNames, algorithmType.getDisplayName());
 
         gd.addChoice("ICP Point Selection Method: ", schemes, schemes[scheme]);
 
@@ -613,13 +865,13 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
         ImagePlus tempImp1 = WindowManager.getImage(wList[0]);
         ImagePlus tempImp2 = wList.length > 1 ? WindowManager.getImage(wList[1]) : null;
 
-        if (tempImp1 != null && MaskStack.hasMaskSlice(tempImp1)) {
+        if (tempImp1 != null && MaskStore.hasMask(tempImp1)) {
             img1HasMask = true;
-            img1SelectedCount = MaskStack.getSelectedCount(tempImp1);
+            img1SelectedCount = MaskStore.getSelectedCount(tempImp1);
         }
-        if (tempImp2 != null && MaskStack.hasMaskSlice(tempImp2)) {
+        if (tempImp2 != null && MaskStore.hasMask(tempImp2)) {
             img2HasMask = true;
-            img2SelectedCount = MaskStack.getSelectedCount(tempImp2);
+            img2SelectedCount = MaskStore.getSelectedCount(tempImp2);
         }
 
         String maskInfo;
@@ -670,6 +922,10 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
 
 
         // parameters to initialize the icp algorithm
+
+        // ICP Algorithm Type
+        int algorithmIndex = gd.getNextChoiceIndex();
+        algorithmType = ICPAlgorithmType.values()[algorithmIndex];
 
         scheme = gd.getNextChoiceIndex();
 
@@ -745,7 +1001,7 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
             break;
         }
 
-        refineParameters = new ParameterICP(refine_clamp, refine_clamp_par, refine_sd, refine_sd_par, refine_clip, refine_clip_par, refine_sparse, refine_sparse_par, refine_unique, minimum_valid_points);
+        refineParameters = new ParameterICP(refine_clamp, refine_clamp_par, refine_sd, refine_sd_par, refine_clip, refine_clip_par, refine_sparse, refine_sparse_par, refine_unique, minimum_valid_points, algorithmType);
         System.out.println(refineParameters.toString());
 
         return true;
@@ -779,11 +1035,13 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
         }
 
         // Check if we should use mask filtering
-        ByteProcessor maskProcessor = null;
-        boolean useMask = useMaskFlag && MaskStack.hasMaskSlice(imp);
+        byte[] mask = null;
+        int maskWidth = 0;
+        boolean useMask = useMaskFlag && MaskStore.hasMask(imp);
         if (useMask) {
-            maskProcessor = MaskStack.getMaskProcessor(imp);
-            int selectedCount = MaskStack.getSelectedCount(imp);
+            mask = MaskStore.getMask(imp);
+            maskWidth = MaskStore.getMaskWidth(imp);
+            int selectedCount = MaskStore.getSelectedCount(imp);
             System.out.println("Using ROI mask: " + selectedCount + " selected pixels");
         } else if (useMaskFlag) {
             System.out.println("ROI mask requested but not available for this image");
@@ -815,7 +1073,7 @@ public class Match3d_withFiducialMarkersAndICPv2_1 implements PlugIn {
                 }
 
                 // Skip if mask says pixel is not selected
-                if (useMask && maskProcessor.get(j, i) == 0) {
+                if (useMask && mask[i * maskWidth + j] == MaskStore.UNSELECTED) {
                     continue;
                 }
 

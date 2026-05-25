@@ -80,6 +80,9 @@ public class ParameterICP {
     // Convergence criteria
     private final int minimumValidPoints;
 
+    // Algorithm type
+    private final ICPAlgorithmType algorithmType;
+
     /**
      * Creates ICP parameters with the specified settings.
      * Prefer using {@link #builder()} for cleaner construction.
@@ -100,6 +103,32 @@ public class ParameterICP {
                         boolean refineClip, double refineClipPar,
                         boolean refineSparse, double refineSparsePar,
                         boolean refineUnique, int minimumValidPoints) {
+        this(refineClamp, refineClampPar, refineSd, refineSdPar,
+             refineClip, refineClipPar, refineSparse, refineSparsePar,
+             refineUnique, minimumValidPoints, ICPAlgorithmType.POINT_TO_POINT);
+    }
+
+    /**
+     * Creates ICP parameters with the specified settings including algorithm type.
+     *
+     * @param refineClamp      enable clamp-based outlier rejection
+     * @param refineClampPar   multiplier for median distance threshold
+     * @param refineSd         enable standard deviation-based outlier rejection
+     * @param refineSdPar      number of standard deviations for threshold
+     * @param refineClip       enable percentile-based clipping
+     * @param refineClipPar    percentile to keep (0.0-1.0)
+     * @param refineSparse     enable sparse sampling
+     * @param refineSparsePar  sampling rate (0.0-1.0)
+     * @param refineUnique     enable unique correspondence constraint
+     * @param minimumValidPoints minimum number of valid point pairs required
+     * @param algorithmType    the ICP algorithm variant to use
+     */
+    public ParameterICP(boolean refineClamp, double refineClampPar,
+                        boolean refineSd, double refineSdPar,
+                        boolean refineClip, double refineClipPar,
+                        boolean refineSparse, double refineSparsePar,
+                        boolean refineUnique, int minimumValidPoints,
+                        ICPAlgorithmType algorithmType) {
         this.refineClamp = refineClamp;
         this.refineClampPar = refineClampPar;
         this.refineSd = refineSd;
@@ -110,6 +139,7 @@ public class ParameterICP {
         this.refineSparsePar = refineSparsePar;
         this.refineUnique = refineUnique;
         this.minimumValidPoints = minimumValidPoints;
+        this.algorithmType = algorithmType;
     }
 
     /**
@@ -126,6 +156,7 @@ public class ParameterICP {
         this.refineSparsePar = builder.refineSparsePar;
         this.refineUnique = builder.refineUnique;
         this.minimumValidPoints = builder.minimumValidPoints;
+        this.algorithmType = builder.algorithmType;
     }
 
     /**
@@ -201,9 +232,15 @@ public class ParameterICP {
         return minimumValidPoints;
     }
 
+    /** @return the ICP algorithm type to use */
+    public ICPAlgorithmType getAlgorithmType() {
+        return algorithmType;
+    }
+
     @Override
     public String toString() {
         StringBuilder sb = new StringBuilder("ParameterICP {\n");
+        sb.append("  algorithm = ").append(algorithmType.getDisplayName()).append("\n");
         if (refineClamp) {
             sb.append("  CLAMP: threshold = ").append(refineClampPar).append(" * median\n");
         }
@@ -246,6 +283,7 @@ public class ParameterICP {
         private double refineSparsePar = 0.5;
         private boolean refineUnique = false;
         private int minimumValidPoints = 800;
+        private ICPAlgorithmType algorithmType = ICPAlgorithmType.POINT_TO_POINT;
 
         /**
          * Enable clamp-based outlier rejection.
@@ -326,6 +364,20 @@ public class ParameterICP {
                 throw new IllegalArgumentException("Minimum valid points must be at least 1");
             }
             this.minimumValidPoints = minPoints;
+            return this;
+        }
+
+        /**
+         * Set the ICP algorithm type to use.
+         *
+         * @param type the algorithm type (Point-to-Point or Point-to-Plane)
+         * @return this builder
+         */
+        public Builder algorithmType(ICPAlgorithmType type) {
+            if (type == null) {
+                throw new IllegalArgumentException("Algorithm type must not be null");
+            }
+            this.algorithmType = type;
             return this;
         }
 

@@ -1,8 +1,10 @@
-# ROI Mask System Implementation Progress
+# Match3D Plugin Documentation
 
-## Current Status: COMPLETE
+## Current Status: Control Panel + ROI Mask System
 
-All 6 implementation steps are finished. The ROI mask system is ready for testing.
+The Match3D plugin has been enhanced with:
+1. **Persistent Control Panel** - A non-modal window that stays open after registration
+2. **ROI Mask System** - Memory-based mask storage for filtering registration points
 
 ---
 
@@ -37,72 +39,311 @@ java -jar ij.jar
 
 ### Menu Location
 ```
-Plugins > KHKs Match3D > ROI Mask >
-    Initialize Mask
-    ─────────────
-    Select All Pixels
-    Unselect All Pixels
-    Invert Mask
-    ─────────────
-    Apply ROI (select)
-    Apply ROI (unselect)
-    Ellipse...
-    Horizontal Strip...
-    Vertical Strip...
-    ─────────────
-    Clip to Z Range...
-    Clip to Gradient...
-    Clip NaN Pixels
-    ─────────────
-    Show All (red tint)
-    Show ROI Only
-    ─────────────
-    Mask Info...
+Plugins > KHKs Match3D >
+    Match3D Fiducials+ICP     (Main registration - opens Control Panel)
+    ROI Mask >
+        Initialize Mask
+        ─────────────
+        Select All Pixels
+        Unselect All Pixels
+        Invert Mask
+        ─────────────
+        Apply ROI (select)
+        Apply ROI (unselect)
+        Ellipse...
+        Horizontal Strip...
+        Vertical Strip...
+        ─────────────
+        Clip to Z Range...
+        Clip to Gradient...
+        Clip NaN Pixels
+        ─────────────
+        Show Overlay (30% red)
+        Show Outline Only
+        Hide Overlay
+        Toggle Overlay
+        ─────────────
+        Mask Info...
+        Remove Mask
 ```
 
 ---
 
-## Architecture: Stack-Based Mask
+## Match3D Control Panel
+
+### Overview
+
+The Match3D Control Panel is a **persistent window** that replaces the old modal dialog. It stays open after registration, displays transformation results, and allows iterative refinement.
+
+### Panel Layout
 
 ```
-ImageStack (2 slices):
-├── Slice 1: Z-data (32-bit float, original height map)
-└── Slice 2: Mask (8-bit, 0=excluded, 255=selected)
++-------------------------------------------+
+|        Match3D Control Panel              |
++-------------------------------------------+
+| --- Image Selection ---                   |
+|   Source (Image 1):  [dropdown v]         |
+|   Target (Image 2):  [dropdown v]         |
++-------------------------------------------+
+| --- ICP Parameters ---                    |
+|   Scheme:            [refine_sd v]        |
+|   Clamp (median mult): [3.0    ]          |
+|   SD (std dev mult):   [2.5    ]          |
+|   Clip (percentile):   [0.90   ]          |
+|   Sparse (rate):       [0.50   ]          |
+|   Min valid points:    [800    ]          |
++-------------------------------------------+
+| --- Options ---                           |
+|   [x] Use ROI mask (if available)         |
+|   [ ] Save transformation matrix          |
+|   [x] Restart with previous transformation (ready) |
+|   Interpolation:     [bilinear v]         |
++-------------------------------------------+
+| --- Results ---                           |
+|   Translation: X: 0.1234  Y: -0.5678  Z: 0.0012 |
+|   Rotation:   Rx: 0.0001 Ry: -0.0003 Rz: 0.0002 |
+|   ICP Steps:  12                          |
+|   Final Error: 0.000045                   |
+|   Valid Points: 45678                     |
++-------------------------------------------+
+| [Run Registration] [Refresh Images] [Close] |
++-------------------------------------------+
 ```
 
-**Why 8-bit mask with 0/255:**
-- 0 and 255 are standard ImageJ binary values
-- Works with `ip.fill(roi)` which uses current foreground value
-- Compatible with ImageJ's Process > Binary operations
-- `ip.invert()` swaps 0↔255 correctly
+### Buttons
+
+#### Run Registration
+Executes the registration with current parameters. The button changes to "Running..." during execution.
+
+#### Refresh Images
+**Purpose:** Synchronizes the control panel with ImageJ's current state.
+
+**What it does:**
+1. Re-scans all currently open images in ImageJ
+2. Updates the Source and Target dropdown menus with current image list
+3. Preserves your previous selection if those images are still open
+4. Updates mask availability for the "Use ROI mask" checkbox
+5. Enables/disables the Run button based on image availability
+
+**When to use it:**
+- After opening new images that you want to register
+- After closing images that were in the dropdown list
+- If the dropdown shows "(no images)" or outdated image names
+- If images were renamed
+
+#### Close
+Closes the control panel window.
+
+### Options
+
+#### Use ROI mask (if available)
+When checked, uses the ROI mask (if present) to filter which points are included in the ICP registration. Only selected pixels participate in the alignment.
+
+- **Enabled:** When at least one selected image has a mask
+- **Disabled:** When no masks are present on either image
+
+#### Save transformation matrix
+When checked, prompts to save the 4x4 transformation matrix to a file after registration completes.
+
+#### Restart with previous transformation
+**Key Feature for Iterative Refinement**
+
+When checked, the next registration will use the transformation matrix from the previous run as the starting point for ICP, instead of computing a fresh alignment from fiducial markers.
+
+**Status indicator:**
+- `(none yet)` - gray: No previous transformation available
+- `(ready)` - green: Previous transformation stored and ready to use
+
+**Use cases:**
+- **Iterative refinement:** Run registration, examine result, adjust parameters, run again starting from the previous result
+- **Fine-tuning:** When the fiducial marker alignment is good but you want to try different ICP parameters
+- **Testing:** Compare results with different outlier rejection schemes
+
+**Workflow example:**
+1. First run: Computes transformation from fiducial markers → ICP refinement
+2. Check results, adjust ICP parameters (e.g., change SD multiplier)
+3. Second run with checkbox checked: Skips fiducial computation, uses previous matrix as ICP start
+4. Compare results, iterate as needed
+
+**When to uncheck:**
+- When you've modified the fiducial markers (polygon ROI points)
+- When starting a completely new registration
+- When the previous transformation led to poor results
+
+### Results Display
+
+After each successful registration, the panel displays:
+
+| Field | Description |
+|-------|-------------|
+| **Translation X/Y/Z** | Movement in physical units (same as image calibration) |
+| **Rotation Rx/Ry/Rz** | Euler angles in degrees (ZYX convention: roll, pitch, yaw) |
+| **ICP Steps** | Number of iterations until convergence |
+| **Final Error** | Mean squared error at convergence |
+| **Valid Points** | Number of point pairs used in final iteration |
+
+### Logging
+
+The panel writes detailed information to ImageJ's Log window (`Window > Log`):
+
+```
+--- Starting Registration ---
+Previous transformation available: true
+Checkbox enabled: true
+Checkbox checked: true
+>>> Using previous transformation as starting point for ICP
+Previous matrix:
+|  0.999998  0.000123 -0.000045  0.123456 |
+| -0.000123  0.999999  0.000067 -0.567890 |
+|  0.000045 -0.000067  0.999999  0.001234 |
+|  0.000000  0.000000  0.000000  1.000000 |
+Registration successful
+RegistrationResult[
+  Translation: X=0.1234, Y=-0.5678, Z=0.0012
+  Rotation (deg): Roll=0.0038, Pitch=0.0026, Yaw=0.0070
+  ICP Steps: 12
+  Final Error: 0.000045
+  Valid Points: 45678
+]
+Transformation matrix stored for next run
+```
 
 ---
 
-## Files Created/Modified
+## Control Panel Files
 
-### New Files (in `src/de/kunzelmann/match3d/roi/`)
+### New Files (in `src/de/kunzelmann/match3d/`)
 
 | File | Description |
 |------|-------------|
-| `MaskStack.java` | Core utility for 2-slice stack management |
-| `MaskOperations.java` | Geometric selections (polygon, ellipse, strips) |
-| `ZClipping.java` | Z-value based clipping (range, gradient, NaN) |
-| `MaskRenderer.java` | RGB visualization with mask overlay |
-| `MaskDialogs.java` | Dialog helpers for user input |
-| `RoiMask_Plugin.java` | Main plugin entry point |
+| `Match3DControlPanel.java` | Persistent PlugInFrame-based UI panel |
+| `RegistrationResult.java` | Container for registration results (matrix, angles, statistics) |
+| `TransformationUtils.java` | Utility methods for matrix operations and Euler angle extraction |
 
-### Modified Files
+### API Reference
+
+#### TransformationUtils
+```java
+// Extract Euler angles (roll, pitch, yaw in degrees) from 3x3 rotation matrix
+double[] angles = TransformationUtils.extractEulerAnglesZYX(rotMatrix3x3);
+
+// Extract from 4x4 transformation matrix
+double[] angles = TransformationUtils.extractEulerAngles(matrix4x4);
+
+// Extract translation vector {tx, ty, tz}
+double[] trans = TransformationUtils.extractTranslation(matrix4x4);
+
+// Extract 3x3 rotation from 4x4 matrix
+double[][] rot = TransformationUtils.extractRotation(matrix4x4);
+
+// Deep copy a matrix
+double[][] copy = TransformationUtils.copyMatrix(matrix);
+
+// Format matrix as string
+String str = TransformationUtils.matrixToString(matrix4x4);
+```
+
+#### RegistrationResult
+```java
+// Create successful result
+RegistrationResult result = RegistrationResult.success(matrix, steps, error, validPoints);
+
+// Create failed result
+RegistrationResult result = RegistrationResult.failure("Error message");
+
+// Check and use result
+if (result.isSuccess()) {
+    double[][] matrix = result.getTransformationMatrix();
+    double[] translation = result.getTranslation();      // {tx, ty, tz}
+    double[] angles = result.getEulerAngles();           // {roll, pitch, yaw} in degrees
+    int steps = result.getIcpSteps();
+    double error = result.getFinalError();
+    int points = result.getValidPoints();
+}
+```
+
+#### Match3d_withFiducialMarkersAndICPv2_1
+```java
+// New method for programmatic registration
+RegistrationResult result = plugin.performRegistration(
+    sourceImage,        // ImagePlus
+    targetImage,        // ImagePlus
+    params,             // ParameterICP
+    interpolMethod,     // 0=nearest, 1=bilinear, 2=bicubic, 3=Bob Dougherty
+    useMask,            // boolean
+    saveMatrix,         // boolean
+    initialTransform    // double[][] or null for fresh computation
+);
+```
+
+---
+
+## Architecture: Memory-Based Mask (v2)
+
+### Key Change from v1
+- **v1**: Mask stored as slice 2 in ImageStack (caused display scaling issues)
+- **v2**: Mask stored in memory via ImagePlus properties (no display issues)
+
+### Storage Structure
+```java
+// Mask stored as byte array in ImagePlus properties
+byte[] mask = new byte[width * height];  // 0=unselected, 1=selected
+imp.setProperty("ROI_MASK_DATA", mask);
+imp.setProperty("ROI_MASK_WIDTH", width);
+```
+
+### Benefits
+1. **No display scaling conflict** - Z-data and greyanimate can have different value ranges
+2. **Image stays unchanged** - No extra slices added
+3. **Transparent overlay** - Uses ImageJ's Overlay system with 30% opacity
+4. **Works with any stack** - Single images, Z+greyanimate stacks, etc.
+
+### Visualization
+Uses ImageJ's `Overlay` class for semi-transparent display:
+- **Show Overlay**: Unselected regions tinted with 30% red
+- **Show Outline**: Just the boundary of selected region
+- **Hide Overlay**: Remove visualization
+- **Toggle Overlay**: Quick on/off
+
+---
+
+## Files
+
+### Control Panel Files (in `src/de/kunzelmann/match3d/`)
+
+| File | Description |
+|------|-------------|
+| `Match3DControlPanel.java` | **NEW** - Persistent PlugInFrame UI for registration |
+| `RegistrationResult.java` | **NEW** - Container for transformation results and statistics |
+| `TransformationUtils.java` | **NEW** - Matrix operations and Euler angle extraction |
+| `Match3d_withFiducialMarkersAndICPv2_1.java` | Updated: added `performRegistration()`, modified `run()` |
+
+### ROI Mask Files (in `src/de/kunzelmann/match3d/roi/`)
+
+| File | Description |
+|------|-------------|
+| `MaskStore.java` | Memory-based mask storage using ImagePlus properties |
+| `MaskOverlay.java` | Transparent overlay visualization |
+| `MaskOperations.java` | Geometry operations (select, unselect, apply ROI) |
+| `ZClipping.java` | Z-value based clipping (range, gradient, NaN) |
+| `MaskDialogs.java` | Dialog helpers for user input |
+| `RoiMask_Plugin.java` | Plugin entry point for menu commands |
+
+### Deleted Files
+- `MaskStack.java` - Replaced by MaskStore
+- `MaskRenderer.java` - Replaced by MaskOverlay
+
+### Configuration Files
 
 | File | Changes |
 |------|---------|
-| `Match3d_withFiducialMarkersAndICPv2_1.java` | Added mask filtering in `getCorrespondingPointListFromImageDataAsArray()`, added "Use ROI mask" checkbox in dialog |
-| `plugins.config` | Added ROI Mask submenu with all commands |
+| `plugins.config` | Menu entries for Match3D and ROI Mask commands |
 
 ---
 
 ## Usage Workflow
 
-1. **Open** a 32-bit float height map in ImageJ
+1. **Open** a 32-bit float height map in ImageJ (single image or stack)
 2. **Initialize mask:** Plugins > KHKs Match3D > ROI Mask > Initialize Mask
 3. **Define region** using any combination of:
    - Draw ROI with ImageJ tools, then "Apply ROI (select)" or "Apply ROI (unselect)"
@@ -110,48 +351,55 @@ ImageStack (2 slices):
    - Use "Clip to Z Range..." to exclude outliers
    - Use "Clip to Gradient..." to exclude steep areas
    - Use "Clip NaN Pixels" to exclude invalid data
-4. **Visualize:** "Show All (red tint)" to see selected vs unselected
+4. **Visualize:** "Show Overlay (30% red)" to see unselected areas with transparent red tint
 5. **Run Match3D:** The registration will automatically use the mask if present
 
 ---
 
-## Known Issues Fixed
+## Greyanimate Compatibility
 
-### Duplicate Command Warning (Fixed 2025-05-25)
-ImageJ has built-in commands named "Create Mask" and "Select All". Renamed our menu entries:
-- "Create Mask" → "Initialize Mask"
-- "Select All" → "Select All Pixels"
-- "Unselect All" → "Unselect All Pixels"
-- "Invert Selection" → "Invert Mask"
+The new architecture supports greyanimate images:
 
----
+1. **Z-data only (1 slice)**: Mask stored in memory, works normally
+2. **Z-data + Greyanimate (2 slices or separate images)**:
+   - Each image can have its own independent mask
+   - Or use the same mask on both
+   - No display scaling conflicts
 
-## Optional Enhancements (Future Work)
-
-### Enhancement A: Polygon File I/O
-- Save polygon vertices to text file
-- Load polygon from file
-- Simple format: "x y" per line
-
-### Enhancement B: Interactive Polygon Drawing
-- Custom tool for drawing polygon on mask
-- Or use ImageJ's polygon tool + "Apply to Mask" button
-
-### Enhancement C: Commit Selection
-- Set Z-values to NaN for unselected pixels
-- Remove mask slice after commit
-- Destructive operation with warning
-
-### Enhancement D: GreyAnimate Compatibility
-- Support 3-slice stacks (Z + Greycast + Mask)
-- Currently only 2-slice stacks are supported
+To work with greyanimate:
+1. Open Z-data image
+2. Initialize mask on Z-data
+3. Open greyanimate image separately (or as linked stack)
+4. Draw ROI on greyanimate (better detail visibility)
+5. The ROI coordinates work on both images (same x,y)
+6. Apply ROI to Z-data's mask
+7. Run Match3D on Z-data with mask
 
 ---
 
 ## Testing Checklist
 
-- [ ] Initialize mask on single-slice image (converts to 2-slice stack)
-- [ ] Initialize mask on existing stack (adds slice 2)
+### Control Panel
+- [ ] Control Panel opens when running Match3D Fiducials+ICP
+- [ ] Panel stays open after registration completes
+- [ ] Image dropdowns show all open 32-bit images
+- [ ] Refresh Images button updates dropdown list
+- [ ] Refresh Images preserves previous selection if still valid
+- [ ] Run Registration executes and displays results
+- [ ] Results show Translation X/Y/Z values
+- [ ] Results show Rotation Rx/Ry/Rz values (degrees)
+- [ ] Results show ICP Steps count
+- [ ] Results show Final Error value
+- [ ] Status label changes from "(none yet)" to "(ready)" after first run
+- [ ] "Restart with previous transformation" checkbox becomes enabled after first run
+- [ ] Second run with checkbox checked uses previous transformation (check Log window)
+- [ ] Second run with checkbox unchecked computes fresh from fiducials
+- [ ] Log window shows detailed debug information
+- [ ] Close button closes the panel
+
+### ROI Mask System
+- [ ] Initialize mask on single-slice image
+- [ ] Initialize mask on existing stack
 - [ ] Select/Unselect All works
 - [ ] Invert Mask works
 - [ ] Apply ROI with drawn rectangle/ellipse/polygon
@@ -160,96 +408,91 @@ ImageJ has built-in commands named "Create Mask" and "Select All". Renamed our m
 - [ ] Clip to Z Range removes outliers
 - [ ] Clip to Gradient removes steep areas
 - [ ] Clip NaN removes invalid pixels
-- [ ] Show All displays red tint on unselected
-- [ ] Show ROI Only displays black on unselected
+- [ ] Show Overlay displays transparent red on unselected
+- [ ] Show Outline displays boundary only
+- [ ] Toggle Overlay works
 - [ ] Mask Info shows correct statistics
-- [ ] Match3D dialog shows mask info when present
-- [ ] Match3D registration uses mask to filter points
+
+### Integration
+- [ ] Control Panel shows "Use ROI mask" checkbox
+- [ ] Checkbox enabled when mask present on images
+- [ ] Checkbox disabled when no mask present
+- [ ] Match3D registration uses mask to filter points when checked
 - [ ] Match3D works normally when no mask present
+- [ ] Remove Mask clears the mask
 
 ---
 
-## Implementation Details
+## API Reference
 
-### Step 1: MaskStack Utility Class
-**File:** `src/de/kunzelmann/match3d/roi/MaskStack.java`
+### MaskStore (memory-based storage)
 ```java
-public class MaskStack {
-    public static final int Z_SLICE = 1;
-    public static final int MASK_SLICE = 2;
-    public static final int SELECTED = 255;
-    public static final int UNSELECTED = 0;
-
-    public static ImagePlus createMaskStack(ImagePlus zDataImage)
-    public static void ensureMaskSlice(ImagePlus imp)
-    public static boolean hasMaskSlice(ImagePlus imp)
-    public static FloatProcessor getZProcessor(ImagePlus imp)
-    public static ByteProcessor getMaskProcessor(ImagePlus imp)
-    public static boolean isSelected(ImagePlus imp, int x, int y)
-    public static int getSelectedCount(ImagePlus imp)
-    public static int getTotalPixelCount(ImagePlus imp)
-}
+MaskStore.create(imp)              // Create mask (all selected)
+MaskStore.hasMask(imp)             // Check if mask exists
+MaskStore.getMask(imp)             // Get byte array (0=unselected, 1=selected)
+MaskStore.isSelected(imp, x, y)    // Check if pixel selected
+MaskStore.setSelected(imp, x, y, selected)
+MaskStore.selectAll(imp)
+MaskStore.unselectAll(imp)
+MaskStore.invert(imp)
+MaskStore.getSelectedCount(imp)
+MaskStore.remove(imp)              // Delete mask
 ```
 
-### Step 2: Mask Operations (Geometric)
-**File:** `src/de/kunzelmann/match3d/roi/MaskOperations.java`
+### MaskOverlay (visualization)
 ```java
-public class MaskOperations {
-    public static void selectAll(ImagePlus imp)
-    public static void unselectAll(ImagePlus imp)
-    public static void invert(ImagePlus imp)
-    public static void applyPolygon(ImagePlus imp, float[] xPts, float[] yPts, boolean select)
-    public static void applyEllipse(ImagePlus imp, float cx, float cy, float rx, float ry, boolean select)
-    public static void applyHorizontalStrip(ImagePlus imp, int rowMin, int rowMax, boolean select)
-    public static void applyVerticalStrip(ImagePlus imp, int colMin, int colMax, boolean select)
-    public static void applyRoi(ImagePlus imp, Roi roi, boolean select)
-}
+MaskOverlay.show(imp)              // Show 30% red overlay
+MaskOverlay.show(imp, color, opacity)
+MaskOverlay.showOutline(imp, color, lineWidth)
+MaskOverlay.hide(imp)
+MaskOverlay.toggle(imp)
 ```
 
-### Step 3: Z-Value Clipping
-**File:** `src/de/kunzelmann/match3d/roi/ZClipping.java`
+### MaskOperations (geometry)
 ```java
-public class ZClipping {
-    public static void clipToZRange(ImagePlus imp, float zMin, float zMax)
-    public static void clipToGradient(ImagePlus imp, float maxAngleDegrees, float pixelSize)
-    public static void clipNaN(ImagePlus imp)
-    public static float[] getSelectedZRange(ImagePlus imp)
-}
+MaskOperations.selectAll(imp)
+MaskOperations.unselectAll(imp)
+MaskOperations.invert(imp)
+MaskOperations.applyRoi(imp, roi, select)
+MaskOperations.applyCurrentRoi(imp, select)
+MaskOperations.applyEllipse(imp, cx, cy, rx, ry, select)
+MaskOperations.applyHorizontalStrip(imp, rowMin, rowMax, select)
+MaskOperations.applyVerticalStrip(imp, colMin, colMax, select)
 ```
 
-### Step 4: Visualization Renderer
-**File:** `src/de/kunzelmann/match3d/roi/MaskRenderer.java`
+### ZClipping (Z-value based)
 ```java
-public class MaskRenderer {
-    public enum DisplayMode { SHOW_ALL, ROI_ONLY }
-    public static ColorProcessor render(ImagePlus imp, DisplayMode mode, float minZ, float maxZ)
-    public static ColorProcessor render(ImagePlus imp, DisplayMode mode)
-    public static ImagePlus showRendered(ImagePlus imp, DisplayMode mode)
-}
+ZClipping.clipToZRange(imp, zMin, zMax)
+ZClipping.clipToGradient(imp, maxAngleDegrees, pixelSize)
+ZClipping.clipNaN(imp)
+ZClipping.getSelectedZRange(imp)
 ```
-
-### Step 5: UI and Menu Integration
-**Files:** `MaskDialogs.java`, `RoiMask_Plugin.java`
-
-### Step 6: Match3D Integration
-**File:** `Match3d_withFiducialMarkersAndICPv2_1.java`
-- Added `useMaskFlag` class variable
-- Modified `showDialog()` to show mask info and checkbox
-- Modified `getCorrespondingPointListFromImageDataAsArray()` to filter by mask
 
 ---
 
-## Completed Steps Log
+## Change Log
 
 ```
-2025-05-25: Step 1 completed - MaskStack.java created and tested (builds OK)
-2025-05-25: Step 2 completed - MaskOperations.java with polygon, ellipse, strips, applyRoi
-2025-05-25: Step 3 completed - ZClipping.java with clipToZRange, clipToGradient, clipNaN
-2025-05-25: Step 4 completed - MaskRenderer.java with SHOW_ALL/ROI_ONLY modes, red tint
-2025-05-25: Step 5 completed - MaskDialogs.java + RoiMask_Plugin.java
-2025-05-25: Step 6 completed - Match3D integration with mask filtering in ICP point extraction
-2025-05-25: plugins.config updated with ROI Mask submenu
-2025-05-25: Fixed duplicate command names (Create Mask, Select All) conflicting with ImageJ built-ins
-```
+2026-05-25: v3 - Added Persistent Control Panel
+  - Created Match3DControlPanel.java (PlugInFrame-based persistent UI)
+  - Created RegistrationResult.java (container for results and statistics)
+  - Created TransformationUtils.java (matrix utilities, Euler angle extraction)
+  - Added performRegistration() method for programmatic access
+  - Added "Restart with previous transformation" feature for iterative refinement
+  - Results display shows translation, rotation, ICP steps, error, valid points
+  - Refresh Images button to sync with ImageJ window list
+  - Detailed logging to ImageJ Log window
+  - Marked showDialog() as @Deprecated
 
----
+2025-05-25: v2 - Refactored to memory-based mask storage
+  - Created MaskStore.java for memory-based storage
+  - Created MaskOverlay.java for transparent overlay visualization
+  - Deleted MaskStack.java and MaskRenderer.java
+  - Updated all operations to use MaskStore
+  - Fixed display scaling issues with greyanimate
+  - Added overlay toggle and outline-only options
+
+2025-05-25: v1 - Initial implementation (slice-based)
+  - Step 1-6 completed
+  - Had display scaling issues with greyanimate
+```
