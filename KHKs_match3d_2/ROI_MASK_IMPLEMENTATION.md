@@ -38,7 +38,7 @@ ImageStack (2 slices):
 ## Implementation Steps
 
 ### Step 1: MaskStack Utility Class
-**Status:** NOT STARTED
+**Status:** COMPLETED
 **File:** `src/de/kunzelmann/match3d/roi/MaskStack.java`
 **Description:** Utility to create/manage mask stacks:
 ```java
@@ -229,9 +229,7 @@ Also:
 ## Completed Steps Log
 
 ```
-(Add entries here as steps are completed)
-Example:
-2025-05-25: Step 1 completed - MaskStack.java created
+2025-05-25: Step 1 completed - MaskStack.java created and tested (builds OK)
 ```
 
 ---
