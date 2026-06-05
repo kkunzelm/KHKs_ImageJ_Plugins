@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2008-2026 Karl-Heinz Kunzelmann
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
 import ij.*;
 import ij.process.*;
 import ij.gui.*;

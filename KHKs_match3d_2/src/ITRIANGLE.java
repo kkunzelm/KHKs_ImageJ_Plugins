@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2008-2026 Karl-Heinz Kunzelmann
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
 /**

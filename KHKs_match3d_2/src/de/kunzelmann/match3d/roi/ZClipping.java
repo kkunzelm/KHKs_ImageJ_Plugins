@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2008-2026 Karl-Heinz Kunzelmann
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
 package de.kunzelmann.match3d.roi;
 
 import ij.ImagePlus;
