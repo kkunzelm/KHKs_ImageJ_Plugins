@@ -57,3 +57,11 @@ ij.jar
 # Plugin build directories
 # -------------------------------------------
 KHKs_match3d_2/build/
+
+# ------------------------------------------
+# intermediate documentation
+# -------------------------------------------
+
+CLAUDE_NOTES.md
+TODO.md
+./KHKs_microCT/data/C0003116.ISQ
