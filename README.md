@@ -89,7 +89,7 @@ Each plugin supports these Ant targets:
 
 ## License
 
-This project is licensed under the **GNU General Public License v2.0 or later (GPL-2.0-or-later)**.
+This project is licensed under the **MIT License**.
 
 See the [LICENSE](LICENSE) file for the full license text.
 
