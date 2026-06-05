@@ -2,6 +2,10 @@
 
 A collection of ImageJ plugins developed by Prof. Dr. Karl-Heinz Kunzelmann for dental research and image analysis.
 
+You can compile the plugins using the latest version of ImageJ (last tested in June 2026). The resulting *.jar files can then be copied into the ImageJ or Fiji plugins directory; they will be detected automatically upon startup and can be accessed directly from the application menus. Although I developed these plugins some time ago and did my best to document their use, I have not thoroughly tested them under all current conditions. If something does not work as expected, I am happy to help troubleshoot, though please bear in mind that my time is limited.
+
+I actually learned programming while writing these plugins, and ImageJ made me truly realize the importance of open source software. Without it, my knowledge would be limited strictly to my formal education—ImageJ broadened my perspective tremendously. Thank you, Wayne Rasband, for creating ImageJ.
+
 ## Plugins Overview
 
 | Plugin | Description |
@@ -85,7 +89,9 @@ Each plugin supports these Ant targets:
 
 ## License
 
-MIT License - See individual plugin directories for details.
+This project is licensed under the **GNU General Public License v2.0 or later (GPL-2.0-or-later)**.
+
+See the [LICENSE](LICENSE) file for the full license text.
 
 ## Acknowledgments
 
