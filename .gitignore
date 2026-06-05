@@ -64,4 +64,6 @@ KHKs_match3d_2/build/
 
 CLAUDE_NOTES.md
 TODO.md
-./KHKs_microCT/data/C0003116.ISQ
+# Large data files
+KHKs_microCT/data/C0003116.ISQ
+*.ISQ
